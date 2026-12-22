@@ -1,0 +1,57 @@
+:root {
+  color-scheme: light dark;
+  --grund: light-dark(#f4f5f2, #11161c);
+  --flaeche: light-dark(#ffffff, #1a2129);
+  --text: light-dark(#17202a, #e8ecef);
+  --leise: light-dark(#5a6672, #9aa7b3);
+  --linie: light-dark(#d5dad9, #313b46);
+  --gut: light-dark(#0b6b4f, #58d0a4);
+  --gutflaeche: light-dark(#dff2ea, #14352c);
+  --spaet: light-dark(#a8380f, #ff9d73);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--grund); color: var(--text); font: 16px/1.45 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+main { max-width: 680px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom)); }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+h1 { font-size: 1.6rem; line-height: 1.15; margin: 0; letter-spacing: -.02em; }
+h2 { font-size: 1rem; margin: 28px 0 8px; }
+button, .knopf, input[type=search] { font: inherit; color: inherit; min-height: 44px; border: 1px solid var(--linie); border-radius: 8px; background: var(--flaeche); padding: 8px 14px; }
+button, .knopf { white-space: nowrap; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+button:hover, .knopf:hover { border-color: var(--leise); }
+:focus-visible { outline: 3px solid var(--gut); outline-offset: 2px; }
+input[type=search] { width: 100%; }
+.eingaben { display: grid; gap: 14px; }
+.feld > label { display: block; font-weight: 600; margin-bottom: 4px; }
+.reihe { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.gewaehlt { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.gewaehlt span { font-size: 1.1rem; }
+.haken { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.haken input { width: 20px; height: 20px; accent-color: var(--gut); }
+.treffer { list-style: none; margin: 6px 0 0; padding: 0; }
+.treffer button { white-space: normal; width: 100%; justify-content: space-between; gap: 12px; text-align: left; border-radius: 0; border-width: 0 0 1px; }
+.treffer small, .klein { color: var(--leise); font-size: .875rem; }
+#tipp { background: var(--gutflaeche); border-radius: 12px; padding: 16px 18px; margin-top: 20px; }
+#tipp p { margin: 4px 0 0; }
+#tipp .gross { font-size: 1.45rem; font-weight: 650; line-height: 1.2; letter-spacing: -.01em; margin: 0; }
+#tipp button { margin-top: 12px; }
+
+#liste { list-style: none; margin: 0; padding: 0; }
+#liste li { position: relative; display: grid; grid-template-columns: 4.6rem minmax(0, 1fr) auto; gap: 2px 14px; padding: 12px 0 14px; }
+#liste li::before { content: ''; position: absolute; left: calc(4.6rem + 5px); top: 0; bottom: 0; width: 3px; background: var(--linie); }
+#liste li:first-child::before { top: 20px; }
+#liste li:last-child::before { bottom: calc(100% - 20px); }
+#liste li > .name { position: relative; padding-left: 10px; font-weight: 600; }
+#liste li > .name::before { content: ''; position: absolute; left: -14px; top: .32em; width: 13px; height: 13px; border-radius: 50%; background: var(--grund); border: 3px solid var(--leise); }
+#liste li.best > .name::before { background: var(--gut); border-color: var(--gut); }
+#liste .an { grid-row: span 2; text-align: right; padding-right: 2px; }
+#liste .plus { display: block; color: var(--spaet); font-size: .875rem; }
+#liste .ziel { text-align: right; font-weight: 600; white-space: nowrap; }
+#liste .ziel small { display: block; font-weight: 400; color: var(--leise); }
+#liste li.best .ziel { color: var(--gut); }
+#liste .weg { grid-column: 2 / -1; padding-left: 10px; color: var(--leise); font-size: .9375rem; }
+#liste .weg button { min-height: 36px; padding: 4px 10px; margin-top: 6px; font-size: .875rem; color: var(--text); }
+#liste .weg button[aria-pressed=true] { background: var(--text); color: var(--grund); }
+.warn { color: var(--spaet); }
+footer { margin-top: 32px; border-top: 1px solid var(--linie); padding-top: 12px; }
+a { color: inherit; }

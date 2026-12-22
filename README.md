@@ -1,0 +1,16 @@
+# Bahn-Navi (Prototyp)
+
+Privates, nicht kommerzielles Projekt. Code unter MIT-Lizenz, Kontakt über die Issues dieses Repositorys.
+
+Zwei Seiten ohne Build-Schritt:
+
+- `index.html`: Vergleicht für den eigenen Zug alle nächsten Ausstiege und empfiehlt den schnellsten Weg zum Ziel.
+- `strecke.html?trip=ID`: Der Zug in 3D mit Zeitleiste und Vorspulen.
+
+Start: `python -m http.server 5178 --bind 127.0.0.1`, dann http://localhost:5178 öffnen. Tests: `node --test`.
+
+## Regeln der Datenquellen
+
+- Fahrten: [Transitous](https://transitous.org/sources/), nur für offene, nicht kommerzielle Projekte. Ab 720 Routenabfragen am Tag vorher absprechen.
+- 3D-Gebäude (BKG): Testphase, Quellenangabe muss sichtbar bleiben, Daten nicht speichern.
+- Luftbilder gibt es bisher nur für NRW, sonst erscheint die Karte von basemap.de.

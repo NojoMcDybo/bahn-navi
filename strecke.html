@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Bahn-Navi">
+<meta name="theme-color" content="#11161c">
+<title>Strecke in 3D</title>
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Widgets/widgets.css">
+<style>
+  html, body { height: 100%; margin: 0; background: #11161c; }
+  #welt { height: calc(100% - env(safe-area-inset-bottom)); }
+  body { font: 15px/1.4 system-ui, sans-serif; color: #eef2f4; font-variant-numeric: tabular-nums; overflow: hidden; }
+  .tafel { position: absolute; z-index: 2; left: 12px; background: #11161ce8; border-radius: 10px; padding: 12px 14px; }
+  #info { top: calc(12px + env(safe-area-inset-top)); max-width: min(340px, calc(100vw - 24px)); }
+  #info h1 { font-size: 1.15rem; margin: 0 0 2px; }
+  #info p { margin: 2px 0; }
+  #zeit { font-size: 1.5rem; font-weight: 650; }
+  #zeit small { font-size: .85rem; font-weight: 400; margin-left: 8px; color: #ffcf6b; }
+  #steuer { bottom: calc(58px + env(safe-area-inset-bottom)); right: 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 8px 10px; width: fit-content; max-width: calc(100vw - 24px); }
+  #steuer div { display: flex; gap: 4px; flex-wrap: wrap; }
+  button { font: inherit; color: inherit; background: #2a343f; border: 1px solid #46535f; border-radius: 7px; min-height: 40px; padding: 6px 12px; cursor: pointer; }
+  button:hover { background: #374450; }
+  button[aria-pressed=true] { background: #eef2f4; color: #11161c; }
+  :focus-visible { outline: 3px solid #58d0a4; outline-offset: 2px; }
+  a { color: inherit; }
+  .klein { font-size: .85rem; color: #b5c0c9; }
+  .cesium-viewer-bottom { bottom: 30px !important; }
+  @media (max-width: 900px) { #steuer { bottom: calc(104px + env(safe-area-inset-bottom)); } } /* Quellenangaben brauchen hier mehrere Zeilen */
+</style>
+</head>
+<body>
+<div id="welt"></div>
+<section class="tafel" id="info">
+  <a href="index.html" class="klein">Zurück zu den Ausstiegen</a>
+  <h1 id="name">Lade Zug …</h1>
+  <div id="zeit"></div>
+  <p id="lage" role="status"></p>
+  <p id="tempo" class="klein"></p>
+</section>
+<section class="tafel" id="steuer" aria-label="Ansicht und Zeit">
+  <div id="blick">
+    <button data-blick="folgen" aria-pressed="true">Hinterher</button>
+    <button data-blick="fenster" aria-pressed="false">Fensterplatz</button>
+    <button data-blick="fuehrer" aria-pressed="false">Führerstand</button>
+    <button data-blick="oben" aria-pressed="false">Von oben</button>
+  </div>
+  <div id="lauf">
+    <button data-tempo="0" aria-pressed="false">Pause</button>
+    <button data-tempo="1" aria-pressed="true">1×</button>
+    <button data-tempo="10" aria-pressed="false">10×</button>
+    <button data-tempo="60" aria-pressed="false">60×</button>
+    <button id="jetzt">Jetzt</button>
+  </div>
+</section>
+<script>window.CESIUM_BASE_URL = 'https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/';</script>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.148.1/Build/Cesium/Cesium.js"></script>
+<script type="module" src="strecke.js"></script>
+</body>
+</html>

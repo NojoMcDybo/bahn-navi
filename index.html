@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Bahn-Navi">
+<meta name="theme-color" content="#11161c">
+<title>Bahn-Navi: Wo steige ich aus?</title>
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Wo steige ich aus?</h1>
+    <a id="dreid" class="knopf" hidden>Strecke in 3D</a>
+  </header>
+
+  <section class="eingaben">
+    <div class="feld">
+      <label for="zugsuche">Dein Zug</label>
+      <div class="gewaehlt" id="zug" hidden><span></span><button type="button">Ändern</button></div>
+      <div id="zugwahl">
+        <input id="zugsuche" type="search" autocomplete="off" placeholder="Bahnhof, an dem du eingestiegen bist">
+        <div class="reihe">
+          <button type="button" id="nah">Zug an meinem Standort</button>
+          <button type="button" id="beispiel">Verspäteten Beispielzug nehmen</button>
+        </div>
+      </div>
+      <ul class="treffer" id="zugtreffer"></ul>
+    </div>
+    <div class="feld">
+      <label for="zielsuche">Dein Ziel</label>
+      <div class="gewaehlt" id="ziel" hidden><span></span><button type="button">Ändern</button></div>
+      <input id="zielsuche" type="search" autocomplete="off" placeholder="Bahnhof, Haltestelle oder Adresse">
+      <ul class="treffer" id="zieltreffer"></ul>
+    </div>
+    <label class="haken"><input type="checkbox" id="nurnah"> Weiter nur mit Nahverkehr (Deutschlandticket)</label>
+  </section>
+
+  <p id="meldung" role="alert" hidden></p>
+  <section id="tipp" aria-live="polite" aria-atomic="true" hidden></section>
+  <section id="halte" hidden>
+    <h2>Deine nächsten Halte</h2>
+    <ol id="liste"></ol>
+    <p class="klein" id="stand"></p>
+  </section>
+
+  <footer class="klein">
+    Prototyp. Fahrplan und Echtzeit: <a href="https://transitous.org/sources/">Transitous und Quellen</a>,
+    <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>. Alle Zeiten sind Prognosen ohne Gewähr.
+    Privates, nicht kommerzielles Projekt. <a href="https://github.com/NojoMcDybo/bahn-navi">Quellcode</a> und <a href="https://github.com/NojoMcDybo/bahn-navi/issues">Kontakt</a>.
+  </footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
