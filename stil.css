@@ -35,6 +35,8 @@ input[type=search] { width: 100%; }
 #tipp p { margin: 4px 0 0; }
 #tipp .gross { font-size: 1.45rem; font-weight: 650; line-height: 1.2; letter-spacing: -.01em; margin: 0; }
 #tipp button { margin-top: 12px; }
+#tipp .chance { margin-top: 12px; padding-top: 12px; border-top: 1px solid light-dark(#b9dccd, #28574a); }
+.chance b, .warn { color: var(--spaet); }
 
 #liste { list-style: none; margin: 0; padding: 0; }
 #liste li { position: relative; display: grid; grid-template-columns: 4.6rem minmax(0, 1fr) auto; gap: 2px 14px; padding: 12px 0 14px; }
@@ -50,8 +52,7 @@ input[type=search] { width: 100%; }
 #liste .ziel small { display: block; font-weight: 400; color: var(--leise); }
 #liste li.best .ziel { color: var(--gut); }
 #liste .weg { grid-column: 2 / -1; padding-left: 10px; color: var(--leise); font-size: .9375rem; }
-#liste .weg button { min-height: 36px; padding: 4px 10px; margin-top: 6px; font-size: .875rem; color: var(--text); }
-#liste .weg button[aria-pressed=true] { background: var(--text); color: var(--grund); }
-.warn { color: var(--spaet); }
+#liste .weg button { min-height: 36px; padding: 4px 0; font-size: .875rem; color: var(--leise); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; }
+#liste .weg button[aria-pressed=true] { color: var(--gut); font-weight: 600; text-decoration: none; }
 footer { margin-top: 32px; border-top: 1px solid var(--linie); padding-top: 12px; }
 a { color: inherit; }

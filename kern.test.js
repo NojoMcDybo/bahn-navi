@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { antwortGilt, echtzeitVerloren, besteWeiterfahrt, empfehlung, hinweis, naechsteHalte, polylinie, strecke, punktBei, haltMeter, wegAnteil, meterZurZeit } from './kern.js';
+import { knappeChance, antwortGilt, echtzeitVerloren, besteWeiterfahrt, empfehlung, hinweis, naechsteHalte, polylinie, strecke, punktBei, haltMeter, wegAnteil, meterZurZeit } from './kern.js';
 
 const T = (hm) => `2026-12-22T${hm}:00Z`;
 const ziel = { lat: 51.956, lon: 7.635 };
@@ -21,6 +21,19 @@ test('knapper Umstieg verliert gegen sicheren, bleibt aber als letzte Wahl', () 
   const knapp = weg('21:30', fahrt('RE 7', '21:02')), sicher = weg('21:50', fahrt('RB 89', '21:10'));
   assert.equal(besteWeiterfahrt({ itineraries: [knapp, sicher] }, h, ich, ziel).linien[0].name, 'RB 89');
   assert.equal(besteWeiterfahrt({ itineraries: [knapp] }, h, ich, ziel).knapp, true);
+});
+
+test('schnellerer knapper Anschluss wird gemeldet, ohne die sichere Empfehlung zu verdrängen', () => {
+  const h = halt('Hamm', '21:00'), re7 = weg('21:28', fahrt('RE 7', '21:03')), rb = weg('21:54', fahrt('RB 89', '21:28'));
+  const w = besteWeiterfahrt({ itineraries: [re7, rb] }, h, ich, ziel);
+  assert.equal(w.linien[0].name, 'RB 89');
+  assert.equal(w.schneller.linien[0].name, 'RE 7');
+  assert.equal(w.schneller.umstieg, 3);
+  assert.equal(besteWeiterfahrt({ itineraries: [weg('21:59', fahrt('RE 7', '21:03')), rb] }, h, ich, ziel).schneller, null);
+  const z = [{ halt: h, weiter: w }, zeile('Dortmund', '21:20', '21:40', { knapp: true })];
+  assert.equal(knappeChance(z).halt.name, 'Hamm');
+  assert.equal(knappeChance([{ halt: h, weiter: { ...w, schneller: null } }, z[1]]).halt.name, 'Dortmund');
+  assert.equal(knappeChance([z[1]]), null);
 });
 
 test('ausgefallene Verbindung wird ignoriert, Halt am Ziel zählt als Ankunft', () => {

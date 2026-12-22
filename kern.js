@@ -59,7 +59,10 @@ export function besteWeiterfahrt(antwort, halt, eigener, ziel) {
     })
     .filter((m) => !(m.umstieg < 0)); // gemerkte Antworten können Anschlüsse enthalten, die inzwischen weg sind
   const frueh = (a, b) => ms(a.ankunft) - ms(b.ankunft) || a.umstiege - b.umstiege;
-  return moeglich.filter((m) => !m.knapp).sort(frueh)[0] ?? moeglich.sort(frueh)[0] ?? null;
+  moeglich.sort(frueh);
+  const sicher = moeglich.find((m) => !m.knapp);
+  if (!sicher) return moeglich[0] ?? null;
+  return { ...sicher, schneller: moeglich.find((m) => m.knapp && m.umstieg > 0 && ms(m.ankunft) < ms(sicher.ankunft)) ?? null };
 }
 
 /** Darf eine gemerkte Antwort weiter gelten? Nahe Halte werden öfter neu gesucht als ferne, das hält die Abfragen unter dem Tageslimit. */
@@ -76,6 +79,15 @@ export function empfehlung(zeilen) {
     ms(a.weiter.ankunft) - ms(b.weiter.ankunft)
     || a.weiter.umstiege - b.weiter.umstiege
     || ms(b.halt.arrival) - ms(a.halt.arrival))[0] ?? null;
+}
+
+/** Früheste Ankunft mit riskantem Umstieg, falls sie die sichere Empfehlung schlägt. */
+export function knappeChance(zeilen) {
+  const best = empfehlung(zeilen);
+  if (!best || best.weiter.knapp) return null;
+  return zeilen.map((z) => ({ halt: z.halt, weiter: z.weiter?.knapp ? z.weiter : z.weiter?.schneller }))
+    .filter((z) => z.weiter && ms(z.weiter.ankunft) < ms(best.weiter.ankunft))
+    .sort((a, b) => ms(a.weiter.ankunft) - ms(b.weiter.ankunft))[0] ?? null;
 }
 
 /** Hinweis nur, wenn sich ein Wechsel gegenüber dem geplanten Ausstieg klar lohnt oder der Plan geplatzt ist. */

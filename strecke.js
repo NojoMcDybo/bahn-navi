@@ -1,11 +1,13 @@
 /* global Cesium */
 import { zuege, fahrtHolen } from './api.js';
 import { kurz, echtzeitVerloren, fahrplan, meterZurZeit, punktBei, strecke, polylinie, zugName, minuten } from './kern.js';
+import { STILE, stilAnwenden } from './stile.js';
 
 const $ = (id) => document.getElementById(id);
 const C = Cesium;
 const uhr = (t, sek) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', ...(sek && { second: '2-digit' }) });
-const tripId = new URLSearchParams(location.search).get('trip');
+const parameter = new URLSearchParams(location.search), tripId = parameter.get('trip');
+const stil = STILE[parameter.get('stil')] ?? STILE.foto;
 
 // ---------- Gelände: Mapterhorn-Kacheln (Terrarium-Kodierung) als Höhenraster ----------
 const N = 65, kacheln = new Map();
@@ -58,17 +60,22 @@ const v = new C.Viewer('welt', {
 });
 v.creditDisplay.addStaticCredit(new C.Credit('<a href="https://transitous.org/sources/">Fahrten: Transitous</a>, <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>', true));
 v.scene.globe.depthTestAgainstTerrain = true;
-v.scene.globe.baseColor = C.Color.fromCssColorString('#6f7f6a');
+v.scene.globe.baseColor = C.Color.fromCssColorString(stil.boden);
 const wms = (url, layers, format, credit, rectangle) => v.imageryLayers.addImageryProvider(new C.WebMapServiceImageryProvider({
   url, layers, rectangle, credit: new C.Credit(credit, true), parameters: { format, transparent: true }, maximumLevel: 19,
 }));
-wms('https://sgx.geodatenzentrum.de/wms_basemapde', 'de_basemapde_web_raster_farbe', 'image/png', '© GeoBasis-DE/BKG 2026, basemap.de (verändert)', C.Rectangle.fromDegrees(5.5, 47.1, 15.3, 55.2));
-wms('https://www.wms.nrw.de/geobasis/wms_nw_dop', 'nw_dop_rgb', 'image/png', 'Luftbild: Geobasis NRW', C.Rectangle.fromDegrees(5.85, 50.32, 9.47, 52.54));
+const ton = stil.karte.find((k) => k === 'farbe' || k === 'grau');
+if (ton) wms('https://sgx.geodatenzentrum.de/wms_basemapde', `de_basemapde_web_raster_${ton}`, 'image/png', '© GeoBasis-DE/BKG 2026, basemap.de (verändert)', C.Rectangle.fromDegrees(5.5, 47.1, 15.3, 55.2));
+else v.creditDisplay.addStaticCredit(new C.Credit('© GeoBasis-DE/BKG 2026 (verändert)', true));
+if (stil.karte.includes('luftbild')) wms('https://www.wms.nrw.de/geobasis/wms_nw_dop', 'nw_dop_rgb', 'image/png', 'Luftbild: Geobasis NRW', C.Rectangle.fromDegrees(5.85, 50.32, 9.47, 52.54));
 
-C.Cesium3DTileset.fromUrl('https://sgx.geodatenzentrum.de/gdz_basemapde_3d_gebaeude/lod2_4326_dgm5.json', { showOutline: false, maximumScreenSpaceError: 12 })
+stilAnwenden(v, stil);
+let haeuser = null;
+C.Cesium3DTileset.fromUrl('https://sgx.geodatenzentrum.de/gdz_basemapde_3d_gebaeude/lod2_4326_dgm5.json', { showOutline: false, maximumScreenSpaceError: stil.sparsam ? 20 : 12 })
   .then((g) => {
-    g.style = new C.Cesium3DTileStyle({ color: { conditions: [["${surface} === 'roof'", "color('#b5654a')"], ["${surface} === 'bridge'", "color('#9a9a96')"], ['true', "color('#ece7dd')"]] } });
+    g.style = new C.Cesium3DTileStyle({ color: { conditions: [["${surface} === 'roof'", `color('${stil.dach}')`], ["${surface} === 'bridge'", "color('#9a9a96')"], ['true', `color('${stil.wand}')`]] } });
     v.scene.primitives.add(g);
+    haeuser = g;
   })
   .catch((e) => { console.warn('Gebäude nicht geladen', e); $('tempo').textContent = '3D-Gebäude sind gerade nicht verfügbar.'; });
 
@@ -76,7 +83,30 @@ C.Cesium3DTileset.fromUrl('https://sgx.geodatenzentrum.de/gdz_basemapde_3d_gebae
 const FARBE = { HIGHSPEED_RAIL: '#f4f5f6', LONG_DISTANCE: '#f4f5f6', NIGHT_RAIL: '#3d5a99', REGIONAL_FAST_RAIL: '#d3443a', REGIONAL_RAIL: '#d3443a', SUBURBAN: '#3f9b57', SUBWAY: '#3b77c4', TRAM: '#9a5fc7' };
 const LANG = { HIGHSPEED_RAIL: 8, LONG_DISTANCE: 7, NIGHT_RAIL: 7, REGIONAL_FAST_RAIL: 5, REGIONAL_RAIL: 4, SUBURBAN: 4, SUBWAY: 3, TRAM: 2 };
 const WAGEN = 26, hpr = new C.HeadingPitchRoll();
-const schilder = v.scene.primitives.add(new C.LabelCollection({ scene: v.scene }));
+
+// Schilder liegen als HTML über dem Bild: scharf in jedem Zeichenstil und ohne Überlappung.
+const schilder = new Set();
+function schildNeu(text, art, weit) {
+  const e = Object.assign(document.createElement('div'), { className: `schild ${art}`, textContent: text });
+  $('schilder').append(e);
+  const x = { e, weit, vorrang: art === 'ich' ? 0 : art === 'halt' ? 1 : 2, show: true, position: null, breite: e.offsetWidth, hoehe: e.offsetHeight };
+  schilder.add(x);
+  return x;
+}
+const schildWeg = (x) => { x.e.remove(); schilder.delete(x); };
+function schilderSetzen() {
+  const belegt = [], fern = (x) => C.Cartesian3.distance(v.camera.positionWC, x.position);
+  for (const x of [...schilder].map((x) => { x.d = x.show && x.position ? fern(x) : Infinity; return x; }).sort((a, b) => a.vorrang - b.vorrang || a.d - b.d)) {
+    const w = x.d < x.weit && !(x.vorrang === 0 && x.d < 60) ? C.SceneTransforms.worldToWindowCoordinates(v.scene, x.position) : null;
+    let da = !!w && w.x > 0 && w.x < v.canvas.clientWidth && w.y > 0 && w.y < v.canvas.clientHeight;
+    if (da) {
+      const k = [w.x - x.breite / 2, w.y - x.hoehe - 14, w.x + x.breite / 2, w.y - 14];
+      da = !belegt.some((b) => k[0] < b[2] + 3 && k[2] > b[0] - 3 && k[1] < b[3] + 3 && k[3] > b[1] - 3);
+      if (da) { belegt.push(k); x.e.style.transform = `translate(${Math.round(k[0])}px,${Math.round(k[1])}px)`; }
+    }
+    x.e.style.visibility = da ? '' : 'hidden';
+  }
+}
 
 // Primitive statt Entity: Entity-Kästen werden bei jeder Bewegung neu aufgebaut und bleiben dadurch unsichtbar.
 const kasten = (l, b, h, z, farbe) => new C.GeometryInstance({
@@ -93,15 +123,11 @@ function zugBauen(name, mode, eigen) {
       appearance: new C.PerInstanceColorAppearance({ closed: true, translucent: false }), asynchronous: false,
     })),
   }));
-  const schild = schilder.add({
-    text: name, font: '600 15px system-ui', pixelOffset: new C.Cartesian2(0, -26), horizontalOrigin: C.HorizontalOrigin.CENTER, showBackground: true,
-    backgroundColor: C.Color.fromCssColorString(eigen ? '#8a5600' : '#11161c').withAlpha(0.85), disableDepthTestDistance: Infinity,
-    distanceDisplayCondition: new C.DistanceDisplayCondition(eigen ? 60 : 0, eigen ? 1e6 : 9000), scaleByDistance: new C.NearFarScalar(300, 1, 9000, 0.65),
-  });
+  const schild = schildNeu(name, eigen ? 'ich' : 'zug', eigen ? 1e6 : 9000);
   return { wagen, schild, h: null };
 }
 const zugZeigen = (z, ja) => { z.schild.show = ja; z.wagen.forEach((w) => { w.form.show = ja; }); };
-const zugWeg = (z) => { schilder.remove(z.schild); z.wagen.forEach((w) => v.scene.primitives.remove(w.form)); };
+const zugWeg = (z) => { schildWeg(z.schild); z.wagen.forEach((w) => v.scene.primitives.remove(w.form)); };
 
 /** Setzt alle Wagen hintereinander auf die Strecke. Höhe kommt vom geladenen Gelände, geglättet gegen Ruckeln. */
 function zugSetzen(z, str, m) {
@@ -237,6 +263,7 @@ v.scene.preUpdate.addEventListener(() => {
   }
   kamera();
   licht();
+  schilderSetzen();
 
   if (performance.now() - letzteTafel < 250) return;
   letzteTafel = performance.now();
@@ -277,10 +304,13 @@ try {
   v.timeline.makeLabel = (t) => uhr(jd.toDate(t));
   v.timeline.zoomTo(v.clock.startTime, v.clock.stopTime);
   v.entities.add({ polyline: { positions: str.p.map((q) => C.Cartesian3.fromDegrees(q.lon, q.lat)), width: 4, clampToGround: true, material: C.Color.fromCssColorString('#ffb020').withAlpha(0.75) } });
+  const haltSchilder = [];
   for (const h of plan) {
     const q = punktBei(str, h.m);
-    v.entities.add({ position: C.Cartesian3.fromDegrees(q.lon, q.lat, 0), label: { text: `${h.name}  ${uhr(h.an)}`, font: '600 15px system-ui', heightReference: C.HeightReference.CLAMP_TO_GROUND, pixelOffset: new C.Cartesian2(0, -44), showBackground: true, disableDepthTestDistance: Infinity, distanceDisplayCondition: new C.DistanceDisplayCondition(0, 25000) } });
+    haltSchilder.push({ q, x: schildNeu(`${h.name}  ${uhr(h.an)}`, 'halt', 25000) });
   }
+  const haltHoehen = () => haltSchilder.forEach(({ q, x }) => { const h = v.scene.globe.getHeight(C.Cartographic.fromDegrees(q.lon, q.lat)); x.position = C.Cartesian3.fromDegrees(q.lon, q.lat, (h > -50 ? h : 60) + 12); });
+  haltHoehen(); setInterval(haltHoehen, 2000);
   ich.z = zugBauen(zugName(leg), leg.mode, true);
   zugSetzen(ich.z, str, meterZurZeit(plan, simZeit()));
   blicken('folgen');
@@ -289,4 +319,4 @@ try {
   $('name').textContent = 'Das hat nicht geklappt';
   $('lage').textContent = e.message;
 }
-if (location.hostname === 'localhost') window.pruefung = { v, get ich() { return ich; }, andere, simZeit, setzeZeit };
+if (location.hostname === 'localhost') window.pruefung = { v, get haeuser() { return haeuser; }, get ich() { return ich; }, andere, simZeit, setzeZeit };

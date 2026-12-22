@@ -1,5 +1,5 @@
 import { hole, iso, zuege, fahrtHolen, orte } from './api.js';
-import { antwortGilt, kurz, NAHVERKEHR, echtzeitVerloren, naechsteHalte, besteWeiterfahrt, empfehlung, hinweis, minuten, zugName, meter, polylinie, strecke, punktBei, wegAnteil } from './kern.js';
+import { knappeChance, antwortGilt, kurz, NAHVERKEHR, echtzeitVerloren, naechsteHalte, besteWeiterfahrt, empfehlung, hinweis, minuten, zugName, meter, polylinie, strecke, punktBei, wegAnteil } from './kern.js';
 
 const $ = (id) => document.getElementById(id);
 const SCHIENE = ['HIGHSPEED_RAIL', 'LONG_DISTANCE', 'NIGHT_RAIL', 'REGIONAL_FAST_RAIL', 'REGIONAL_RAIL', 'SUBURBAN'];
@@ -157,8 +157,14 @@ async function rechne() {
   }
 }
 
+function knappZeile({ halt, weiter: w }, best) {
+  const l = w.linien[0], woanders = halt.name !== best.halt.name;
+  return el('p', { className: 'chance' }, el('b', { textContent: 'Knapp' }),
+    ` ${woanders ? `In ${halt.name} raus: ` : ''}${kurz(l.name)} um ${uhr(l.ab)}${l.gleis ? ` von Gleis ${l.gleis}` : ''}, nur ${w.umstieg} min zum Umsteigen. Klappt es, bist du um ${uhr(w.ankunft)} da, ${dauer(minuten(best.weiter.ankunft, w.ankunft))} früher.`);
+}
+
 function zeige(zeilen) {
-  const best = empfehlung(zeilen), wechsel = hinweis(zeilen, s.plan);
+  const chance = knappeChance(zeilen), best = empfehlung(zeilen), wechsel = hinweis(zeilen, s.plan);
   $('tipp').hidden = !best;
   if (best) {
     const w = best.weiter, erste = w.linien[0];
@@ -167,6 +173,7 @@ function zeige(zeilen) {
     $('tipp').replaceChildren(...[
       el('p', { className: 'gross', textContent: kopf }),
       el('p', { textContent: `Ankunft am Ziel etwa ${uhr(w.ankunft)}.${erste ? ` Weiter mit ${kurz(erste.name)} um ${uhr(erste.ab)}${erste.gleis ? ` von Gleis ${erste.gleis}` : ''}, ${w.umstieg} min zum Umsteigen.` : ''}` }),
+      chance ? knappZeile(chance, best) : null,
       s.zug.live ? null : el('p', { className: 'warn', textContent: 'Für deinen Zug gibt es keine Echtzeitdaten. Das ist nur der Fahrplan.' }),
       erste && !erste.live ? el('p', { className: 'warn', textContent: `Für ${kurz(erste.name)} gibt es keine Echtzeitdaten.` }) : null,
       w.knapp ? el('p', { className: 'warn', textContent: 'Achtung, dieser Umstieg ist sehr knapp.' }) : null,
@@ -183,8 +190,9 @@ function zeige(zeilen) {
       el('div', { className: 'weg' },
         w ? (w.amZiel ? 'Du bist da.' : w.linien.map((l) => `${kurz(l.name)} um ${uhr(l.ab)}`).join(', dann ') || 'Zu Fuß weiter')
           : z.fehler ? `Nicht berechnet: ${z.fehler}` : 'Aussteigen bringt hier nichts, sitzen bleiben.',
+        w?.schneller ? el('div', {}, el('b', { className: 'warn', textContent: 'Knapp' }), ` ${kurz(w.schneller.linien[0].name)} um ${uhr(w.schneller.linien[0].ab)}, nur ${w.schneller.umstieg} min, Ziel ${uhr(w.schneller.ankunft)}`) : null,
         w?.knapp ? el('span', { className: 'warn', textContent: ` · nur ${w.umstieg} min Umstieg` }) : null,
-        w ? el('div', {}, el('button', { type: 'button', ariaPressed: String(s.plan === h.name), textContent: s.plan === h.name ? 'Mein Plan' : 'Hier plane ich auszusteigen', onclick: () => planen(s.plan === h.name ? null : h.name, zeilen) })) : null));
+        w ? el('div', {}, el('button', { type: 'button', ariaPressed: String(s.plan === h.name), textContent: s.plan === h.name ? 'Mein Plan' : 'Hier aussteigen', onclick: () => planen(s.plan === h.name ? null : h.name, zeilen) })) : null));
   }));
   $('halte').hidden = false;
   $('stand').textContent = `Stand ${new Date().toLocaleTimeString('de-DE')}. Aktualisiert sich jede Minute von selbst.`;
