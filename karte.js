@@ -92,7 +92,7 @@ function karteFuellen() {
   const g = gewaehlt; if (!g) return;
   const t = Date.now(), h = g.plan?.find((x) => t <= x.ab), q = imBild.get(g.id)?.q, spaet = g.plan ? (h?.spaet ?? 0) : (q?.spaet ?? 0), text = $('halt');
   $('zug').querySelector('h1').textContent = g.name + (g.ziel ? ` nach ${ortsname(g.ziel)}` : ''); $('mein').hidden = g.id !== MEIN;
-  const wo = h ? (t < h.an || h === g.plan[0] ? `${h === g.plan[0] ? 'Abfahrt in' : 'Nächster Halt'} ${ortsname(h.name)} um ${uhr(h === g.plan[0] ? h.ab : h.an)}` : `Hält in ${ortsname(h.name)} bis ${uhr(h.ab)}`) : g.plan ? 'Am Ziel angekommen' : q ? `Nächster Halt ${ortsname(q.nach.name)} um ${uhr(q.an)}` : 'Lade Fahrt …';
+  const wo = h ? (t < h.an || h === g.plan[0] ? `${h === g.plan[0] ? 'Abfahrt in' : 'Nächster Halt'} ${ortsname(h.name)} um ${uhr(h === g.plan[0] ? h.ab : h.an)}` : `Hält in ${ortsname(h.name)} bis ${uhr(h.ab)}`) : g.plan ? 'Am Ziel angekommen' : q ? `Nächster Halt ${ortsname(q.nach.name)} um ${uhr(q.an)}` : g.fehler ? 'Diese Fahrt lädt gerade nicht.' : 'Lade Fahrt …';
   text.replaceChildren(wo); if (spaet > 0) { const e = document.createElement('em'); e.textContent = `, ${spaet} min verspätet`; text.append(e); }
   $('art').textContent = [g.art && zugText(g.art), g.live === false ? 'nur Fahrplan, keine Echtzeit' : ''].filter(Boolean).join(', ');
 }
@@ -105,7 +105,7 @@ async function waehlen(id, hin = false) {
     Object.assign(g, f, { name: kurz(zugName(leg)), ziel: leg.headsign || leg.to.name, live: !!leg.realTime, klasse: flotte([{ mode: leg.mode, trips: [{ tripId: id }], from: leg.from, to: leg.to, departure: leg.startTime, arrival: leg.endTime, polyline: '' }]).get(id)?.klasse ?? g.klasse, art: zugart(zugName(leg), leg.mode, { linie: leg.routeShortName, q: f.str.p[0] }) });
     bildZeigen(g, leg.agencyName); wegZeigen(); karteFuellen(); dauer = 0;
     if (hin) hinzu(8); else freistellen();
-  } catch (e) { console.warn('Fahrt nicht geladen', e); if (gewaehlt === g) $('halt').textContent = 'Diese Fahrt lädt gerade nicht.'; }
+  } catch (e) { console.warn('Fahrt nicht geladen', e); g.fehler = true; karteFuellen(); }
 }
 const bildZeigen = (g, betreiber) => { $('seite').innerHTML = zugZeichnen(g.art, lackierung(g.art, betreiber)); }; // nur eigene Zeichnung, keine fremden Texte
 /** Liegt der gewählte Zug hinter der Karte unten, rückt er darüber. */

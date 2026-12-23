@@ -32,12 +32,12 @@ import XCTest
         app.launch()
         let karte = app.tabBars.buttons["Karte"]
         XCTAssertTrue(karte.waitForExistence(timeout: 10)); karte.tap()
-        XCTAssertTrue(app.webViews.buttons["Regio"].waitForExistence(timeout: 20))
-        sleep(25); bild("6-karte")
+        XCTAssertTrue(app.webViews.descendants(matching: .any)["Regio"].firstMatch.waitForExistence(timeout: 20))
+        sleep(12); bild("6-karte")
         app.tabBars.buttons["Fahren"].tap()
         tippe("Fahrkarte drucken")
         tippe("Live-Hilfe", 12)
-        XCTAssertTrue(app.webViews.staticTexts["Dein Ziel"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.webViews.descendants(matching: .any)["Dein Ziel"].firstMatch.waitForExistence(timeout: 20))
         sleep(4); bild("7-live-hilfe")
     }
 }
