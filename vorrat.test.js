@@ -20,8 +20,8 @@ test('Kacheln um einen Ort enthalten seine eigene und bleiben wenige', () => {
 });
 test('Karte und 3D laden Bibliotheken nur aus bib/, und genau die von 3D werden vorgewärmt', () => {
   const lies = (f) => readFileSync(new URL(f, import.meta.url), 'utf8'), laedt = (text) => [...text.matchAll(/(?:from\s*|src=|href=|"three":)["'](?:\.\/)?(?:bib\/)?([\w.-]+\.(?:js|css))["']/g)].map((m) => m[1]);
-  const seiten = ['karte.html', 'karte.js', 'welt.html', 'welt.js', 'kacheln.js', 'zuege3d.js', 'cockpit.js'].map(lies).join('\n'); assert.ok(!/jsdelivr|unpkg|three\/addons/.test(seiten));
-  const da = new Set(readdirSync(new URL('bib/', import.meta.url))), noetig = new Set(['welt.html', 'welt.js', 'kacheln.js', 'zuege3d.js', 'cockpit.js'].flatMap((f) => laedt(lies(f)))); for (const f of noetig) if (da.has(f)) for (const g of laedt(lies(`bib/${f}`))) noetig.add(g);
+  const seiten = ['karte.html', 'karte.js', 'welt.html', 'welt.js', 'kacheln.js', 'zuege3d.js'].map(lies).join('\n'); assert.ok(!/jsdelivr|unpkg|three\/addons/.test(seiten));
+  const da = new Set(readdirSync(new URL('bib/', import.meta.url))), noetig = new Set(['welt.html', 'welt.js', 'kacheln.js', 'zuege3d.js'].flatMap((f) => laedt(lies(f)))); for (const f of noetig) if (da.has(f)) for (const g of laedt(lies(`bib/${f}`))) noetig.add(g);
   assert.deepEqual(BIBLIOTHEK.map((x) => x.slice(4)).sort(), [...noetig].filter((f) => da.has(f)).sort());
 });
 test('jede Bezeichnung für Wald bekommt Bäume, Äcker und Plätze nicht', () => {

@@ -20,7 +20,9 @@ Quellen stehen auf der Karte als eine leise Zeile unten, der volle Text einen Ti
 
 **Hell und Dunkel** wechseln mit Sonnenauf- und -untergang am Startort, nicht mit der Einstellung des Geräts.
 
-**Übergang in 3D:** Zeichnung und 3D-Zug liegen deckungsgleich (gleiche Maße, gleiche Fenster, waagerechter Blick), dann schwenkt die Kamera. Nie kürzer als 1,5 Sekunden. **Zurück:** in 1,75 Sekunden in den Führerstand und durch die Scheibe auf die Startseite. Der Führerstand ist eigen gezeichnet und meint keine bestimmte Baureihe.
+**Zugfenster:** der echte Ort des Zuges, gezeichnet wie der Rest: flächig, vorn dunkel, hinten hell, Rot nur für Zug, einzelne Dächer und Sonne. Wenige Ebenen: Vom Wald bleibt nur der Rand am Gleis, Häuser verschwinden nach gut 600 Metern. Wahrzeichen bleiben von fern sichtbar (Kirchen, Bahnhöfe, Türme, Schornsteine, Windräder, Kühltürme aus basemap.de). Nennt die Karte keine Höhe, gilt eine übliche.
+
+**Übergang in 3D:** derselbe Zug bleibt im Bild, die Kamera schwenkt, Farbe und Wald wachsen hinein. Nie kürzer als 1,5 Sekunden. **Zurück**, drei Entwürfe: Schwenk rückwärts mit dem Pult von unten, ein dicht vorbeifahrender Wagen, ein Tunnel. Den Führerstand hat der Nutzer verworfen.
 
 **Streckenleiste:** Die Fahrt als Linie mit einem Punkt je Halt, der Zug fährt darauf, Gefahrenes ist rot. Beim Ziehen nennt eine Blase Zeit und Halt. **Ansichtsmenü:** Welten als kleine Bilder aus der eigenen 3D-Ansicht (Kartendaten © GeoBasis-DE / BKG, CC BY 4.0), „Fertig“ unten, ein Klick daneben schließt. Der Zug rückt solange ins Freie.
 

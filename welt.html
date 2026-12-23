@@ -43,7 +43,7 @@
     #steuer { width: calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)); bottom: calc(var(--unten) + var(--fuss, 0px) + 24px); grid-template-columns: 5fr 3fr; } #strecke, #enden { grid-column: 1 / -1; } #enden b { display: inline; margin-right: 6px; }
     #wahl { margin-right: calc(16px + env(safe-area-inset-right)); width: min(400px, 50vw); bottom: 8px; max-height: calc(100dvh - 16px); } #welten img { aspect-ratio: 2; }
   }
-  .raus, .raus body { background: transparent !important; color-scheme: normal !important; } .raus :is(#info, #steuer, #schilder, #quellen) { opacity: 0; pointer-events: none; transition-duration: .2s; }
+  .bild :is(#info, #steuer, #schilder, #quellen) { transition-duration: .2s; }
   #schilder { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
   .schild { position: absolute; left: 0; top: 0; white-space: pre; text-align: center; font-weight: 600; font-size: 12px; line-height: 1.2; padding: 4px 9px; border-radius: 12px; background: var(--blatt); box-shadow: 0 0 0 .5px #0000001a, 0 1px 5px #0003; }
   .schild.halt { font-size: 14px; padding: 6px 12px; border-radius: 15px; } .schild.zug { background: var(--chip); color: var(--chiptext); }

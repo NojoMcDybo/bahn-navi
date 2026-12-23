@@ -13,14 +13,14 @@ aside{width:300px}h1{font-size:22px;margin-bottom:16px}fieldset{border:0;padding
 <fieldset><legend>Gerät</legend><div class="r" id="geraet"></div></fieldset>
 <fieldset><legend>Aussehen</legend><div class="r" id="licht"></div></fieldset>
 <p id="sonne" style="margin:-8px 0 16px"></p>
-<fieldset><legend>Hintergrund im Zugfenster</legend><div class="r" id="fenster"></div></fieldset>
+<fieldset><legend>Zurück zur Startseite</legend><div class="r" id="weg"></div></fieldset>
 <fieldset><legend>Animationen</legend><div class="r" id="tempo"></div></fieldset>
 <button id="knopf" type="button">Neu starten</button>
 <b>Engine</b><ol id="log" aria-live="polite" style="margin-top:6px"></ol><p>Dauer der letzten Abfragen. „Rechenkern“ ist derselbe Code wie in der iPhone-App.</p></aside>
 <script type="module">
 import {istNacht,uhr,merken,lesen} from './teile.js';
-const $=(id)=>document.getElementById(id),W={geraet:[['se','SE',375,667,20,0],['pro','iPhone 16',393,852,59,34],['max','Pro Max',440,956,62,34]],licht:[['tag','Hell'],['nacht','Dunkel'],['','Sonne']],fenster:[['einfach','Einfach'],['echt','Echt']],tempo:[['1','Normal'],['3','Langsam'],['8','Zeitlupe']]},an={geraet:'pro',licht:'',fenster:lesen('zugfenster')??'einfach',tempo:'1'};
-for(const [k,x] of Object.entries(W)){$(k).innerHTML=x.map(([v,t])=>`<label><input type="radio" name="${k}" value="${v}"${an[k]===v?' checked':''}>${t}</label>`).join('');$(k).onchange=(e)=>{an[k]=e.target.value;if(k==='fenster')merken('zugfenster',an.fenster);if(k==='licht'||k==='fenster')laden();stellen()}}
+const $=(id)=>document.getElementById(id),W={geraet:[['se','SE',375,667,20,0],['pro','iPhone 16',393,852,59,34],['max','Pro Max',440,956,62,34]],licht:[['tag','Hell'],['nacht','Dunkel'],['','Sonne']],weg:[['schwenk','Schwenk'],['vorbei','Vorbeifahrt'],['tunnel','Tunnel']],tempo:[['1','Normal'],['3','Langsam'],['8','Zeitlupe']]},an={geraet:'pro',licht:'',weg:lesen('rueckweg')??'schwenk',tempo:'1'};
+for(const [k,x] of Object.entries(W)){$(k).innerHTML=x.map(([v,t])=>`<label><input type="radio" name="${k}" value="${v}"${an[k]===v?' checked':''}>${t}</label>`).join('');$(k).onchange=(e)=>{an[k]=e.target.value;if(k==='weg')merken('rueckweg',an.weg);if(k==='licht')laden();stellen()}}
 const f=$('app');function stellen(){const [, ,w,h,o,u]=W.geraet.find((x)=>x[0]===an.geraet),m=Math.min(1,(innerHeight-56)/h),t=$('tel');t.style.cssText=`width:${w}px;height:${h}px;transform:scale(${m})`;$('hoehe').style.cssText=`width:${w*m}px;height:${h*m}px`;t.classList.toggle('eckig',an.geraet==='se');
 const r=f.contentDocument?.documentElement;if(!r)return;r.style.setProperty('--rahmen-oben',o+'px');r.style.setProperty('--rahmen-unten',u+'px');r.style.setProperty('--z',an.tempo);r.messen?.()}
 const laden=()=>{merken('gesucht',null);f.src='start.html'+(an.licht?`?licht=${an.licht}`:'')};$('knopf').onclick=laden;f.onload=()=>{f.contentDocument.head.insertAdjacentHTML('beforeend','<style>*{scrollbar-width:none}</style>');stellen()};addEventListener('resize',stellen);laden();stellen();

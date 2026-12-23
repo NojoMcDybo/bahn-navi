@@ -43,7 +43,7 @@ const ort = (q) => { const [x, y] = merc(q), n = 2 ** stufe * S; return [x * n, 
 let fokus = [0, 0];
 
 // ---------- Bild ----------
-const r = new THREE.WebGLRenderer({ canvas: $('bild'), antialias: true, alpha: true }); // durchsichtig wird nur die Scheibe im Führerstand
+const r = new THREE.WebGLRenderer({ canvas: $('bild'), antialias: true });
 r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
 const szene = new THREE.Scene(), kam = new THREE.PerspectiveCamera(34, 1, 4, 14000), HG = new THREE.Color();
 szene.background = HG;
@@ -52,11 +52,11 @@ sonne.position.set(-1100, 1300, 700); sonne.castShadow = true; sonne.shadow.mapS
 szene.add(himmelslicht, sonne, sonne.target);
 
 // Alle Stoffe teilen sich diese Werte. So wechseln Tag, Nacht und Aufklappen ohne Neubau.
-const U = { nacht: { value: 0 }, lampe: { value: 0 }, hg: { value: HG }, R: { value: 1300 }, teppich: { value: 0 }, auge: { value: new THREE.Vector3() }, dick: { value: 1 }, glas: { value: 1 } };
+const U = { nacht: { value: 0 }, lampe: { value: 0 }, hg: { value: HG }, R: { value: 1300 }, teppich: { value: 0 }, auge: { value: new THREE.Vector3() }, dick: { value: 1 }, glas: { value: 1 }, skizze: { value: 0 }, weg: { value: 100 }, sk: { value: [0, 1, 2, 3, 4, 5, 6].map(() => new THREE.Color()) } };
 const FEST = { value: new THREE.Vector4(0, 1, 1e6, 1) }; // liegt schon ganz
 const RUHIG = matchMedia('(prefers-reduced-motion: reduce)');
 // roll: x Achse (0 Ost-West, 1 Nord-Süd), y Richtung, z wie weit ausgerollt, w Kantenlänge
-const KLAPP = `uniform vec3 auge; uniform vec4 roll;
+const KLAPP = `uniform vec3 auge; uniform vec4 roll; uniform float skizze;
 float strecke(vec2 l){ float s=roll.x<0.5?l.x:l.y; return roll.y<0.0?roll.w-s:s; }
 float klapp(vec2 m,vec2 l){ float a=smoothstep(0.0,220.0,roll.z-strecke(l)); a*=smoothstep(60.0,120.0,distance(m,auge.xz)+auge.y*0.5);
  float t=dot(m,auge.xz)/max(dot(auge.xz,auge.xz),1.0); // was auf der Blicklinie zum Zug steht, klappt weg
@@ -67,44 +67,59 @@ float wickel(float u,out float rr,out float R0){ float rest=max(roll.w-roll.z,1.
 vec3 rollen(vec3 p){ float s=roll.x<0.5?p.x:p.z; if(roll.y<0.0)s=roll.w-s; float u=s-roll.z; if(u<=0.0)return p; float rr,R0,a=wickel(u,rr,R0); s=roll.z+sin(a)*(rr-p.y); float y=R0-cos(a)*(rr-p.y); if(roll.y<0.0)s=roll.w-s; return roll.x<0.5?vec3(s,y,p.z):vec3(p.x,y,s); }
 vec3 rollnormal(vec3 n,vec3 p){ float s=roll.x<0.5?p.x:p.z; if(roll.y<0.0)s=roll.w-s; float u=s-roll.z; if(u<=0.0)return n; float rr,R0,a=wickel(u,rr,R0),h=roll.x<0.5?n.x:n.z; h*=roll.y; float hs=h*cos(a)-n.y*sin(a),y=h*sin(a)+n.y*cos(a); hs*=roll.y; return roll.x<0.5?vec3(hs,y,n.z):vec3(n.x,y,hs); }`;
 function anpassen(m, art, roll = FEST) {
-  const rollt = art === 'boden' || art === 'saum';
+  const rollt = art === 'boden' || art === 'saum', wald = art === 'wald', name = `welt-${art}`; if (wald) art = 'baum'; // wald: Bäume abseits vom Gleis, sie wachsen erst beim Schwenk aus der Zeichnung heraus
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, { roll });
     const klapp = art === 'haus' ? 'vec2 mi=(modelMatrix*vec4(fuss.x,0.0,fuss.y,1.0)).xz; float kl=klapp(mi,fuss); transformed.y=kl<0.02?-6.0:transformed.y*kl;'
-      : art === 'baum' ? 'vec2 mi=(modelMatrix*vec4(instanceMatrix[3].x,0.0,instanceMatrix[3].z,1.0)).xz; float kl=klapp(mi,instanceMatrix[3].xz); transformed*=kl; transformed.y-=(1.0-kl)*instanceMatrix[3].y/length(instanceMatrix[1].xyz)+(kl<0.02?6.0:0.0);'
+      : art === 'baum' ? `vec2 mi=(modelMatrix*vec4(instanceMatrix[3].x,0.0,instanceMatrix[3].z,1.0)).xz; float kl=klapp(mi,instanceMatrix[3].xz)${wald ? '*(1.0-skizze)' : ''}; transformed*=kl; transformed.y-=(1.0-kl)*instanceMatrix[3].y/length(instanceMatrix[1].xyz)+(kl<0.02?6.0:0.0);`
       : rollt ? 'transformed=rollen(transformed);' : art === 'spur' ? 'transformed.xz=fuss+(transformed.xz-fuss)*dick; transformed.y*=dick;' : '';
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 welt; varying vec2 lok; varying vec2 fu;\n${rollt ? ROLLE : art === 'spur' ? 'uniform float dick;' : klapp ? KLAPP : ''}${art === 'haus' || art === 'spur' ? 'attribute vec2 fuss;' : ''}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 welt; varying vec2 lok; varying vec2 fu; varying float hz; varying float mt;\n${rollt ? ROLLE : art === 'spur' ? 'uniform float dick;' : klapp ? KLAPP : ''}${art === 'haus' || art === 'spur' ? 'attribute vec2 fuss;' : ''}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${rollt ? 'objectNormal=rollnormal(objectNormal,position);' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${klapp}`)
-      .replace('#include <project_vertex>', `#include <project_vertex>\nvec4 wp=vec4(transformed,1.0);\n#ifdef USE_INSTANCING\nwp=instanceMatrix*wp;\n#endif\nlok=wp.xz; welt=(modelMatrix*wp).xyz; fu=${art === 'haus' ? 'uv' : 'vec2(-1.0)'};`);
+      .replace('#include <project_vertex>', `#include <project_vertex>\nvec4 wp=vec4(transformed,1.0);\n#ifdef USE_INSTANCING\nwp=instanceMatrix*wp;\n#endif\nlok=wp.xz; welt=(modelMatrix*wp).xyz; fu=${art === 'haus' ? 'uv' : 'vec2(-1.0)'}; hz=${art === 'haus' ? 'fract(sin(dot(floor(fuss),vec2(12.9898,78.233)))*43758.5453)' : art === 'baum' ? 'fract(sin(dot(floor(instanceMatrix[3].xz),vec2(12.9898,78.233)))*43758.5453)' : '0.0'}; mt=${klapp && art !== 'spur' && !rollt ? '-(viewMatrix*vec4(mi.x,0.0,mi.y,1.0)).z' : '-(viewMatrix*vec4(welt,1.0)).z'};`);
     if (art === 'tiefe') return;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 welt; varying vec2 lok; varying vec2 fu; uniform vec3 hg; uniform float R,nacht,lampe,teppich,glas;
+varying vec3 welt; varying vec2 lok; varying vec2 fu; varying float hz; varying float mt; uniform vec3 hg,sk[7]; uniform float R,nacht,lampe,teppich,glas,skizze,weg;
+${FERNE}
 float zu(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${art === 'boden' ? 'if(teppich>0.0){ for(int i=0;i<2;i++){ vec2 fl=lok*(i==0?0.42:2.1); float fb=length(fwidth(fl)),wb=smoothstep(0.02,0.12,fb)*(1.0-smoothstep(0.35,0.9,fb)); diffuseColor.rgb*=mix(1.0,0.88+0.14*sin(fl.x*3.1416)*sin(fl.y*3.1416)+0.12*zu(floor(fl)),wb); } }' : ''}`)
       .replace('#include <opaque_fragment>', `${LICHT[art] ?? ''}
 outgoingLight=mix(outgoingLight,outgoingLight*vec3(0.055,0.08,0.21)+vec3(0.004,0.006,0.02),nacht*${art === 'zug' || art === 'zugbild' ? '0.8' : '1.0'});
 ${art === 'zugbild' ? 'outgoingLight+=0.10*(1.0-nacht)*pow(1.0-abs(dot(normal,normalize(vViewPosition))),3.0); float lt=clamp((1.0-diffuseColor.a)*2.5,0.0,1.0),sw=step(diffuseColor.a,0.4); outgoingLight=mix(outgoingLight,mix(vec3(1.0,0.76,0.42)*1.15,diffuseColor.rgb*1.7,sw),lt*max(lampe,sw*0.55));' : ''}
+float fg=0.0,marke=0.0,boden=0.0;
 ${art === 'haus' ? `if(fu.x>=0.0&&glas>0.0){ vec2 fz=fract(fu),fb=fwidth(fu); float fern=smoothstep(0.25,0.8,max(fb.x,fb.y)); float fe=smoothstep(0.22,0.28,fz.x)*smoothstep(0.78,0.72,fz.x)*smoothstep(0.26,0.32,fz.y)*smoothstep(0.80,0.74,fz.y); fe=mix(fe,0.24,fern)*mix(glas,1.0,lampe*0.7);
- float an=mix(step(0.45,zu(floor(fu)+floor(lok/14.0))),0.55,fern); outgoingLight=mix(outgoingLight,mix(outgoingLight*vec3(0.42,0.52,0.62),mix(vec3(0.03,0.04,0.10),vec3(1.0,0.62,0.22)*1.25,an),lampe),fe); }` : ''}
+ float an=mix(step(0.45,zu(floor(fu)+floor(lok/14.0))),0.55,fern); fg=smoothstep(0.22,0.28,fz.x)*smoothstep(0.78,0.72,fz.x)*smoothstep(0.26,0.32,fz.y)*smoothstep(0.80,0.74,fz.y)*(1.0-fern)*an; outgoingLight=mix(outgoingLight,mix(outgoingLight*vec3(0.42,0.52,0.62),mix(vec3(0.03,0.04,0.10),vec3(1.0,0.62,0.22)*1.25,an),lampe),fe); }` : ''}
 ${art === 'diele' ? 'outgoingLight=mix(outgoingLight,hg,smoothstep(1800.0,5200.0,length(welt.xz)));' : ''}
 ${art === 'leucht' ? 'outgoingLight=mix(outgoingLight,vec3(1.0,0.72,0.32)*1.4,lampe);' : ''}
-if(teppich<=0.0)outgoingLight=mix(outgoingLight,hg,smoothstep(R*0.55,R*0.97,length(welt.xz)));
+${STRICH[art] ? `if(skizze>0.0){ vec3 z; float tf=max(mt-weg,0.0); ${STRICH[art]} outgoingLight=mix(outgoingLight,z,skizze); }` : ''}
+if(teppich<=0.0||skizze>0.99)outgoingLight=mix(outgoingLight,hg,smoothstep(R*mix(mix(0.55,0.2,skizze),0.8,marke*skizze),R*mix(mix(0.97,0.5,skizze),0.99,marke*skizze),length(welt.xz))*(1.0-boden*skizze));
 #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `welt-${art}`; m.userData.roll = roll;
+  m.customProgramCacheKey = () => name; m.userData.roll = roll;
   return m;
 }
 // Sonnenlicht durch ein Fenster. Es liegt fest im Zimmer, der Teppich läuft darunter durch.
 const FENSTER = 'if(teppich>0.0){ vec2 fp=mat2(0.88,0.47,-0.30,0.95)*(welt.xz+vec2(welt.y*0.8,-welt.y*0.5)-vec2(-60.0,60.0)); vec2 fa=abs(fract(fp/vec2(430.0,520.0)+0.5)-0.5)*vec2(430.0,520.0); float fm=smoothstep(196.0,172.0,fa.x)*smoothstep(240.0,214.0,fa.y)*step(abs(fp.x),645.0)*step(abs(fp.y),780.0); outgoingLight*=mix(vec3(0.62,0.60,0.70),vec3(1.20,1.09,0.92),fm); }';
+// Skizze: dieselbe Landschaft in den Farben der Zeichnung (zeichnung.js, grund.css). Flächig, je weiter weg, desto heller; Rot tragen nur der Zug, einzelne Dächer und die Sonne.
+// Reihenfolge in sk: e4, e3, e2, e1, Dach, Hausfenster, Rot
+const SKIZZE = { tag: ['#5c5c63', '#a5a5ad', '#d3d3d9', '#e9e9ee', '#77777f', '#eeeeee', '#d70015'], nacht: ['#2a2a2e', '#54545c', '#37373d', '#252529', '#45454c', '#ffe9b0', '#d70015'] };
+const HIMMEL = { tag: '#ffffff', nacht: '#141416' };
+for (const x of Object.values(SKIZZE)) x.forEach((f, i) => { x[i] = new THREE.Color(f); }); for (const k in HIMMEL) HIMMEL[k] = new THREE.Color(HIMMEL[k]);
+const FERNE = 'vec3 ferne(float d){ return mix(mix(mix(sk[0],sk[1],smoothstep(20.0,150.0,d)),sk[2],smoothstep(130.0,420.0,d)),sk[3],smoothstep(380.0,900.0,d)); }';
+const STRICH = {
+  boden: 'vec3 g=diffuseColor.rgb; z=tf<45.0?sk[1]:tf<190.0?sk[2]:sk[3]; z=mix(z,hg,smoothstep(0.12,0.3,g.b-g.r)*0.85); boden=1.0;', saum: 'z=ferne(tf+120.0);', schiene: 'z=sk[0];', spur: 'z=sk[0];',
+  baum: 'z=ferne(tf)*(0.92+0.16*hz);',
+  haus: 'bool da=fu.x<0.0; if(fu.x>500.0||fu.x<-2.0){ marke=1.0; tf=min(tf,110.0); } float rot=step(0.74,hz); z=da?mix(mix(sk[4],ferne(tf),smoothstep(60.0,320.0,tf)),sk[6],rot*(1.0-smoothstep(250.0,900.0,tf))):ferne(tf+130.0*(1.0-marke)); z=mix(z,sk[5],fg*(1.0-smoothstep(120.0,400.0,tf)));',
+  zug: 'z=diffuseColor.rgb;', zugbild: 'z=mix(diffuseColor.rgb,mix(vec3(1.0,0.76,0.42)*1.15,diffuseColor.rgb*1.7,sw),lt*max(lampe,sw*0.55));',
+};
 const LICHT = { boden: FENSTER, saum: FENSTER, haus: FENSTER, baum: FENSTER, zug: FENSTER, zugbild: FENSTER, leucht: FENSTER, diele: FENSTER };
 const lambert = (art, o, roll) => anpassen(new THREE.MeshLambertMaterial(o), art, roll);
 const tiefe = (art, roll) => anpassen(new THREE.MeshDepthMaterial(), art, roll);
 const SPUR3D = lambert('spur', { vertexColors: true, side: THREE.DoubleSide }), HAUS = lambert('haus', { vertexColors: true });
 /** Jede Kachel hat eigene Stoffe, weil jede für sich ausrollt. Das Shaderprogramm teilen sie sich. */
 const stoffe = (roll) => ({
-  boden: (map) => lambert('boden', { map }, roll), saum: lambert('saum', { color: '#e9dcc0' }, roll), haus: lambert('haus', { vertexColors: true }, roll), baum: lambert('baum', {}, roll),
-  schiene: lambert('schiene', { vertexColors: true, side: THREE.DoubleSide }), druck: lambert('saum', { vertexColors: true, side: THREE.DoubleSide }, roll), spur: lambert('spur', { vertexColors: true, side: THREE.DoubleSide }), tiefeBoden: tiefe('boden', roll), tiefeHaus: tiefe('haus', roll), tiefeBaum: tiefe('baum', roll),
+  boden: (map) => lambert('boden', { map }, roll), saum: lambert('saum', { color: '#e9dcc0' }, roll), haus: lambert('haus', { vertexColors: true }, roll), baum: lambert('baum', {}, roll), wald: lambert('wald', {}, roll),
+  schiene: lambert('schiene', { vertexColors: true, side: THREE.DoubleSide }), druck: lambert('saum', { vertexColors: true, side: THREE.DoubleSide }, roll), spur: lambert('spur', { vertexColors: true, side: THREE.DoubleSide }), tiefeBoden: tiefe('boden', roll), tiefeHaus: tiefe('haus', roll), tiefeBaum: tiefe('baum', roll), tiefeWald: tiefe('wald', roll),
 });
 
 // ---------- Zimmer: Dielen unter dem Teppich ----------
@@ -563,7 +578,7 @@ function stufeWaehlen() {
   stufe = neu; kopf.weit = m / meterJe(); wegeBauen();
 }
 function zoomen(f) {
-  if (BILD?.flug || raus) return;
+  if (BILD?.flug) return;
   kopf.hin = null; angefasst = performance.now();
   if (mitfahren() && kopf.weit * f > 900) { wahl.blick = 'karte'; gierUmrechnen(); knoepfe(); } // weiter raus geht es von oben
   kopf.weit = klemme(abstand() * f, W.ab ? 9000 : W.ernst ? 45 : 90, Math.max(fit.weit * 1.6, 20000)) / meterJe(); stufeWaehlen();
@@ -571,7 +586,7 @@ function zoomen(f) {
 const finger = new Map(), spanne = () => { const [a, b] = [...finger.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }, bild = r.domElement;
 bild.addEventListener('pointerdown', (e) => { finger.set(e.pointerId, [e.clientX, e.clientY]); bild.setPointerCapture(e.pointerId); });
 bild.addEventListener('pointermove', (e) => {
-  const alt = finger.get(e.pointerId); if (!alt || BILD?.flug || raus) return;
+  const alt = finger.get(e.pointerId); if (!alt || BILD?.flug) return;
   const vorher = finger.size === 2 ? spanne() : 0; finger.set(e.pointerId, [e.clientX, e.clientY]);
   if (vorher) return zoomen(vorher / Math.max(spanne(), 1));
   kopf.hin = null; angefasst = performance.now();
@@ -580,24 +595,30 @@ bild.addEventListener('pointermove', (e) => {
 for (const n of ['pointerup', 'pointercancel']) bild.addEventListener(n, (e) => finger.delete(e.pointerId));
 bild.addEventListener('wheel', (e) => { e.preventDefault(); zoomen(Math.exp(e.deltaY * 0.001)); }, { passive: false });
 // Übergabe aus der Startseite: Der Zug steht zuerst genau von der Seite im Bild, an derselben Stelle und so groß wie in der Zeichnung. Dann schwenkt die Kamera hoch.
-// je: Punkte je Meter, kopf: Zugspitze rechts der Mitte, y: Höhe der Schiene im Bild, hoch: nur so viele Punkte von oben zeichnen (0 = alles), auge: Augenhöhe in Metern
+// je: Punkte je Meter, kopf: Zugspitze rechts der Mitte, y: Höhe der Schiene im Bild, hoch: nur so viele Punkte von oben zeichnen (0 = alles), auge: Augenhöhe in Metern, dunkel: Skizze in Nachtfarben, sonne: Höhe der Sonnenmitte im Bild
 const BILD = P.get('bild') && (parent !== window || window.webkit?.messageHandlers?.huelle) ? { seite: true, seit: 0, still: true, flug: null, ruht: false, augeIst: 2.2 } : null;
-const zahl = (x, sonst) => (Number.isFinite(Number(x ?? NaN)) ? Number(x) : sonst), stellen = (o) => Object.assign(BILD, { je: klemme(zahl(o.je, 10), 4, 60), kopf: zahl(o.kopf, 0), y: zahl(o.y, 0), hoch: zahl(o.hoch, 0), auge: klemme(zahl(o.auge, 2.2), 1, 30) });
+const zahl = (x, sonst) => (Number.isFinite(Number(x ?? NaN)) ? Number(x) : sonst), stellen = (o) => Object.assign(BILD, { je: klemme(zahl(o.je, 10), 4, 60), kopf: zahl(o.kopf, 0), y: zahl(o.y, 0), hoch: zahl(o.hoch, 0), auge: klemme(zahl(o.auge, 2.2), 1, 30), dunkel: zahl(o.dunkel, 0), sonne: zahl(o.sonne, 0) });
 const vonDerSeite = () => !!BILD?.seite, seite = () => (vonDerSeite() ? 1 : BILD?.flug ? 1 - BILD.flug.e : 0); // 1 von der Seite, 0 frei, dazwischen schwenkt die Kamera
 function losfahren(dauer = 1.3) {
   if (!BILD.seite || !ich?.z) return;
   const vor = { gier: kopf.gier, nick: kopf.nick, weit: abstand() }; Object.assign(BILD, { seite: false, hoch: 0, ruht: false, flug: { e: 0, t: 0, dauer, von: vor } });
   if (W !== passend()) einrichten(); const alt = kopf.gier; blicken(); BILD.flug.von.gier += kopf.gier - alt; BILD.flug.hin = kopf.hin; kopf.hin = null; // blicken rechnet die Drehung beim Mitfahren um
   setTimeout(() => { BILD.still = false; }, 2500); // so lange rollt kein Teppich aus, er führe der Kamera durchs Bild
-  setTimeout(() => import('./cockpit.js').catch(() => {}), 1500); // der Rückweg soll nicht warten müssen
 }
+/** Zurück: derselbe Schwenk rückwärts, bis der Zug wieder von der Seite im Kopfbild steht. Meldet gleich, ob das Bild danach ohne Zeichnung weiterlaufen kann. */
+function heimfahren({ dauer, ...rahmen }) {
+  const nahtlos = live && !weit() && !!ich?.z; parent.postMessage({ heim: nahtlos }, location.origin); if (!ich?.z) return;
+  document.documentElement.classList.add('bild'); $('wahl').hidePopover?.(); stellen(rahmen); kopf.hin = null; BILD.still = true;
+  const hin = { gier: kopf.gier, nick: kopf.nick, weit: abstand() }; BILD.flug = { e: 1, t: 0, dauer, heim: true, hin, von: { gier: (mitfahren() ? 0 : kopf.kurs) - Math.PI / 2, nick: 0, weit: vonFern() } };
+}
+const vonFern = () => innerHeight / (2 * Math.tan((17 * Math.PI) / 180) * BILD.je) + WAND; // so weit weg steht die Kamera in der Seitenansicht, in Metern
 if (BILD) {
   stellen(Object.fromEntries(P)); document.documentElement.classList.add('bild');
   addEventListener('message', ({ origin, source, data: d }) => {
     if (origin !== location.origin || source !== parent) return;
     if (d === 'los' || d?.los) { document.documentElement.classList.remove('bild'); losfahren(d.los); }
-    else if (d?.cockpit) ausfahren(d.cockpit);
-    else if (d?.seite) { raus = null; Object.assign(BILD, { seite: true, still: true, flug: null, gemeldet: false, seit: 0, start: undefined, augeIst: 2.2 }); stellen(d.seite); document.documentElement.classList.remove('raus'); document.documentElement.classList.add('bild'); $('jetzt').click(); }
+    else if (d?.heim) heimfahren(d.heim);
+    else if (d?.seite) { Object.assign(BILD, { seite: true, still: true, flug: null, gemeldet: false, seit: 0, start: undefined, augeIst: 2.2 }); stellen(d.seite); document.documentElement.classList.add('bild'); $('jetzt').click(); }
     else if (d?.stellen) stellen({ ...BILD, ...d.stellen });
     else if (d?.ruht !== undefined) BILD.ruht = d.ruht;
   });
@@ -615,16 +636,15 @@ function bereitMelden(jetzt, m) {
   if (jetzt - BILD.start < 15000) { if (!k || !liegt(k)) return; BILD.seit ||= jetzt; if (jetzt - BILD.seit < (laden ? 2500 : 400)) return; } // die Kachel unter dem Zug reicht, den Rest verdeckt noch die Zeichnung
   BILD.gemeldet = true; const n = kam.position.clone().setY(0).setLength(WAND);
   const { vorn } = aufstellen(ich.z, ich.str, m), q = gleisLage(ich.str, vorn), v = new THREE.Vector3(q.x - fokus[0] + n.x, SCHIENE, q.y - fokus[1] + n.z).project(kam);
-  parent.postMessage({ bereit: true, nacht: document.documentElement.classList.contains('nacht'), x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * (BILD.hoch || innerHeight) }, location.origin);
+  parent.postMessage({ bereit: true, x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * (BILD.hoch || innerHeight) }, location.origin);
 }
 const WAND = 1.47, SCHIENE = 0.3, mix = (a, b, t) => a + (b - a) * t; // halbe Wagenbreite: Die Seitenwand steht der Kamera näher als die Gleismitte
 const schub = new THREE.Vector2(), schubZiel = new THREE.Vector2(); // Punkte, um die das Bild nach links und oben rückt, damit das Menü den Zug nicht verdeckt
 function kamera(dt) {
-  if (raus) return kameraRaus(dt);
   const fl = BILD?.flug;
   if (fl) { // weicher Schwenk von der Seitenansicht in den gewählten Blick
-    fl.t = RUHIG.matches ? 1 : Math.min(1, fl.t + dt / fl.dauer); fl.e = THREE.MathUtils.smootherstep(fl.t, 0, 1); const { von: a, hin: h } = fl, d = Math.atan2(Math.sin(h.gier - a.gier), Math.cos(h.gier - a.gier));
-    Object.assign(kopf, { gier: a.gier + d * fl.e, nick: mix(a.nick, h.nick, fl.e), weit: (a.weit * (h.weit / a.weit) ** fl.e) / meterJe() }); stufeWaehlen(); if (fl.t === 1) BILD.flug = null;
+    fl.t = RUHIG.matches ? 1 : Math.min(1, fl.t + dt / fl.dauer); fl.e = THREE.MathUtils.smootherstep(fl.heim ? 1 - fl.t : fl.t, 0, 1); const { von: a, hin: h } = fl, d = Math.atan2(Math.sin(h.gier - a.gier), Math.cos(h.gier - a.gier));
+    Object.assign(kopf, { gier: a.gier + d * fl.e, nick: mix(a.nick, h.nick, fl.e), weit: (a.weit * (h.weit / a.weit) ** fl.e) / meterJe() }); stufeWaehlen(); if (fl.t === 1) { BILD.flug = null; if (fl.heim) { BILD.seite = true; parent.postMessage({ draussen: true }, location.origin); } }
   } else if (kopf.hin) { // Entfernung im Verhältnis angleichen, sonst rast der Blick beim weiten Rauszoomen
     const f = RUHIG.matches ? 1 : 1 - Math.exp(-dt * 3.2), h = kopf.hin, d = Math.atan2(Math.sin(h.gier - kopf.gier), Math.cos(h.gier - kopf.gier)), v = Math.log(h.weit / abstand());
     kopf.gier += d * f; kopf.nick += (h.nick - kopf.nick) * f; kopf.weit *= Math.exp(v * f); if (Math.abs(v) < 0.004 && Math.abs(d) < 0.01) kopf.hin = null;
@@ -633,7 +653,7 @@ function kamera(dt) {
   const s = seite(), nah = mitfahren(); if (!nah && !s && kopf.nick < FLACH) kopf.nick = Math.min(FLACH, kopf.nick + dt * 0.4);
   const r0 = ich.z.reihe, w = r0[s ? 0 : r0.length >> 1].userData.w, d = kopf.kurs === null ? 0 : Math.atan2(Math.sin(w - kopf.kurs), Math.cos(w - kopf.kurs));
   kopf.kurs = kopf.kurs === null || vonDerSeite() ? w : kopf.kurs + d * (1 - Math.exp(-dt * 1.5 * Math.max(1, tempo / 4)));
-  if (vonDerSeite()) Object.assign(kopf, { gier: kopf.kurs - Math.PI / 2, nick: 0, weit: (innerHeight / (2 * Math.tan((17 * Math.PI) / 180) * BILD.je) + WAND) / meterJe(), hin: null });
+  if (vonDerSeite()) Object.assign(kopf, { gier: kopf.kurs - Math.PI / 2, nick: 0, weit: vonFern() / meterJe(), hin: null });
   const nick = Math.max(kopf.nick, klemme(0.5 * Math.log10(abstand() / 4000), 0, 1)); // von weitem steiler, sonst sieht man nur Horizont
   const g = kopf.gier + (nah ? kopf.kurs : 0), c = Math.cos(nick) * kopf.weit, fov = nah ? 48 : 34, auge = BILD ? (BILD.augeIst += (BILD.auge - BILD.augeIst) * (1 - Math.exp(-dt * 1.6))) : 0;
   kam.fov = s ? mix(fov, 34, s) : Math.abs(fov - kam.fov) < 0.1 ? fov : kam.fov + (fov - kam.fov) * Math.min(1, dt * 4);
@@ -646,42 +666,9 @@ function kamera(dt) {
   if (k.right !== sch) { Object.assign(k, { left: -sch, right: sch, top: sch, bottom: -sch, near: 100, far: 5000 }); k.updateProjectionMatrix(); }
 }
 
-// ---------- Rückweg: in den Führerstand und durch die Scheibe auf die Startseite ----------
-let raus = null; // { t, von, blick, fov, cp, szene, kam }: Wege in Metern im Zug, x nach vorn
-const SITZ = new THREE.Vector3(-1.2, 1.62, 0), GLAS = new THREE.Vector3(1.3, 1.53, 0), HINTEN = new THREE.Vector3(-1, 0.22, 0).normalize(), DAUER = 1.75;
-/** Lage des Führerstands in der Welt: Ursprung auf seinem Boden, vier Meter hinter der Zugspitze. */
-function stand() {
-  const k = ich.z.reihe[0], w = k.userData.w, [mx, my] = massstab(), v = (k.userData.l * mx) / 2 - 4;
-  return new THREE.Matrix4().makeRotationY(-w).setPosition(k.position.x + (Math.cos(w) * v) / meterJe(), k.position.y + (1.15 * my) / meterJe(), k.position.z + (Math.sin(w) * v) / meterJe());
-}
-async function ausfahren(lupe) {
-  if (raus) return; const fertig = () => parent.postMessage({ draussen: true }, location.origin);
-  try {
-    if (RUHIG.matches || !ich?.z?.reihe) return fertig();
-    const { cockpitBauen } = await import('./cockpit.js'), cp = (ausfahren.cp ??= cockpitBauen()), buehne = (ausfahren.buehne ??= new THREE.Scene().add(cp.g));
-    const um = stand().invert(), lokal = (v) => v.applyMatrix4(um).multiplyScalar(meterJe()), blick = lokal(new THREE.Vector3(0, mitfahren() ? 16 : 0, 0)), von = lokal(kam.position.clone()).sub(SITZ);
-    const naechste = ich.plan.filter((h) => h.an >= zeit - 60000).map((h) => [uhr(h.an), ortsname(h.name)]), m = meterZurZeit(ich.plan, zeit);
-    cp.zeigen({ kmh: Math.round((meterZurZeit(ich.plan, zeit + 1000) - m) * 3.6), name: `${zugName(ich.leg)} ${ortsname(ich.leg.headsign || ich.leg.to.name)}`, halte: naechste }); cp.nacht(U.lampe.value); cp.oeffnen(0); cp.g.visible = true;
-    document.documentElement.classList.add('raus'); kopf.hin = null; if (BILD.flug) BILD.flug = null;
-    raus = { t: 0, dauer: DAUER * lupe, weit: von.length(), dir: von.clone().normalize(), blick, fov: kam.fov, dy: kam.userData.dy ?? 0, cp, buehne, kam: new THREE.PerspectiveCamera(50, 1, 0.05, 60) };
-  } catch (e) { console.warn('Führerstand nicht geladen', e); fertig(); }
-}
-function kameraRaus(dt) {
-  const x = raus, um = stand(), P1 = 0.44; x.t = Math.min(1, x.t + Math.min(dt, 0.05) / x.dauer);
-  const a = klemme(x.t / P1, 0, 1), u = a * a * (3 - 2 * a), n = Math.max(1, x.weit / 2.5), rest = x.weit * (((n + 1) ** (1 - u) - 1) / n); // Entfernung im Verhältnis, damit der Anflug von nah und fern gleich zügig wirkt
-  const dir = new THREE.Vector3().lerpVectors(x.dir, HINTEN, weich(u, 0.05, 0.75)).normalize(), druck = klemme((x.t - 0.56) / 0.44, 0, 1), vor = 0.3 * weich(x.t, 0.36, 0.8) + (GLAS.x - SITZ.x - 0.3) * druck ** 2.2;
-  const ort3 = SITZ.clone().addScaledVector(dir, rest).add(new THREE.Vector3(vor, (GLAS.y - SITZ.y) * druck, 0)), blick = x.blick.clone().lerp(new THREE.Vector3(12, mix(0.2, 1.5, weich(druck, 0, 0.8)), 0), weich(u, 0, 0.8));
-  const ziel = (2 * Math.atan(Math.tan((27 * Math.PI) / 180) / Math.min(kam.aspect, 0.95)) * 180) / Math.PI, fov = mix(x.fov, ziel, weich(u, 0.3, 1)); // hochkant muss der Blick weiter werden, sonst sieht man nur die Mitte des Pults
-  x.kam.position.copy(ort3); x.kam.lookAt(blick); x.kam.fov = fov;
-  kam.position.copy(ort3).divideScalar(meterJe()).applyMatrix4(um); kam.fov = fov; kam.lookAt(blick.clone().divideScalar(meterJe()).applyMatrix4(um)); Object.assign(kam.userData, { dx: 0, dy: x.dy * (1 - u) }); U.auge.value.set(0, 1e4, 0);
-  x.da = 1 - weich(rest, 2.2, 3.6); const offen = weich(x.t, 0.52, 0.68); x.cp.oeffnen(offen);
-  if (x.t > 0.52 && !x.gesagt) { x.gesagt = true; parent.postMessage({ fenster: (1 - x.t) * x.dauer * 1000 }, location.origin); }
-  if (x.t === 1 && !x.fertig) { x.fertig = true; parent.postMessage({ draussen: true }, location.origin); }
-}
-
 // ---------- Nachbearbeitung: ein Durchgang für Unschärfe und Nachtglühen ----------
 const ziel = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(4, 4) });
-const nach = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: ziel.texture }, d: { value: ziel.depthTexture }, g: { value: new THREE.Vector2() }, nah: { value: 0 }, fokus: { value: 1000 }, nacht: U.lampe, weich: { value: 1 } },
+const nach = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: ziel.texture }, d: { value: ziel.depthTexture }, g: { value: new THREE.Vector2() }, nah: { value: 0 }, fokus: { value: 1000 }, nacht: { value: 0 }, weich: { value: 1 } },
   vertexShader: 'varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.0,1.0);}', fragmentShader: `
 // textureLod statt texture2D: sonst rechnet Direct3D beide Zweige immer mit (gemessen am 22.12.2026)
 uniform sampler2D t,d; uniform vec2 g; uniform float nah,fokus,nacht,weich; varying vec2 v;
@@ -699,12 +686,22 @@ function malen() {
   const b = innerWidth, ganz = innerHeight, h = BILD?.hoch || ganz, dpr = Math.min(devicePixelRatio, W.nach ? 2 : 1.5), k = `${b}/${h}/${dpr}`;
   if (k !== groesseAlt) { groesseAlt = k; r.setPixelRatio(dpr); r.setSize(b, h, false); r.domElement.style.height = h === ganz ? '' : `${h}px`; const s = r.getDrawingBufferSize(new THREE.Vector2()); ziel.setSize(s.x, s.y); nach.uniforms.g.value.copy(s); }
   const { dx = 0, dy = 0 } = kam.userData; kam.aspect = b / ganz; if (dx || dy || h !== ganz) kam.setViewOffset(b, ganz, dx, dy, b, h); else kam.clearViewOffset(); kam.updateProjectionMatrix(); kam.updateMatrixWorld();
-  if (W.nach) { nach.uniforms.nah.value = mitfahren() ? 1 : 0; nach.uniforms.fokus.value = kopf.weit; nach.uniforms.weich.value = W.ernst || raus ? 0 : 1 - seite(); r.setRenderTarget(ziel); r.render(szene, kam); r.setRenderTarget(null); r.render(szene2, kam2); } else r.render(szene, kam);
-  if (raus?.da) { const x = raus; x.kam.setViewOffset(b, ganz, dx, dy, b, h); x.cp.deckung(x.da); r.autoClear = false; r.clearDepth(); r.render(x.buehne, x.kam); r.autoClear = true; }
+  if (W.nach) { nach.uniforms.nah.value = mitfahren() ? 1 : 0; nach.uniforms.fokus.value = kopf.weit; nach.uniforms.nacht.value = U.lampe.value * (1 - U.skizze.value); nach.uniforms.weich.value = W.ernst ? 0 : 1 - seite(); r.setRenderTarget(ziel); r.render(szene, kam); r.setRenderTarget(null); r.render(szene2, kam2); } else r.render(szene, kam);
   schilderSetzen(b, h);
 }
 
 // ---------- Umschalten ----------
+// Sonne oder Mondsichel der Zeichnung, fest im Bild. Beim Schwenk löst sie sich in den Himmel auf.
+const GESTIRN = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { lage: { value: new THREE.Vector4() }, dunkel: { value: 0 }, da: { value: 0 }, rot: { value: SKIZZE.tag[6] } },
+  vertexShader: 'uniform vec4 lage; varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(lage.xy+position.xy*lage.zw,0.99999,1.0); }',
+  fragmentShader: 'uniform float dunkel,da; uniform vec3 rot; varying vec2 v; void main(){ vec2 p=v*1.05; float w=fwidth(p.x),a=smoothstep(1.0+w,1.0-w,length(p)); if(dunkel>0.5)a*=smoothstep(1.0-w,1.0+w,length(p+vec2(0.536,-0.25))); gl_FragColor=vec4(mix(rot,vec3(1.0),step(0.5,dunkel)),a*da); }' })); GESTIRN.frustumCulled = false; GESTIRN.renderOrder = -1; szene.add(GESTIRN);
+/** Wie viel Zeichnung gerade im Bild ist: von der Seite ganz, beim Schwenk kommt die Farbe dazu. */
+function skizzieren(s) {
+  U.skizze.value = s; GESTIRN.visible = s > 0; r.shadowMap.autoUpdate = s < 1; for (const x of kacheln.values()) x.g?.traverse((o) => { if (o.userData.hinten) o.visible = s < 1; }); if (!s) return; // reine Zeichnung: ohne Schatten und ohne den Wald dahinter
+  const art = BILD.dunkel ? 'nacht' : 'tag', h = BILD.hoch || innerHeight, g = GESTIRN.material.uniforms, gr = (art === 'nacht' ? 28 : 42) * 1.05;
+  SKIZZE[art].forEach((f, i) => U.sk.value[i].copy(f)); HG.lerp(HIMMEL[art], s); U.weg.value = vonFern() / meterJe();
+  g.dunkel.value = BILD.dunkel; g.da.value = BILD.sonne ? weich(s, 0.3, 1) : 0; const x = innerWidth - 44 - (art === 'nacht' ? 28 : 42), y = BILD.sonne - (art === 'nacht' ? 14 : 0) + (1 - s) * 60; g.lage.value.set((x / innerWidth) * 2 - 1, 1 - (y / h) * 2, (gr / innerWidth) * 2, (gr / h) * 2);
+}
 const TAGHG = new THREE.Color(), NACHTHG = new THREE.Color('#0d1228');
 function knoepfe() {
   document.querySelectorAll('[data-wahl]').forEach((f) => f.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.value === wahl[f.dataset.wahl]))));
@@ -784,7 +781,7 @@ function schritt(jetzt) {
   const soll = 1 - weich(sonnenstand(), -6, 4);
   U.lampe.value += (soll - U.lampe.value) * Math.min(1, dt * 3); if (Math.abs(soll - U.lampe.value) < 0.003) U.lampe.value = soll;
   U.nacht.value = W.ernst ? 0 : U.lampe.value;
-  HG.copy(TAGHG).lerp(NACHTHG, U.nacht.value); document.documentElement.classList.toggle('nacht', !!W.dunkel || U.nacht.value > 0.5);
+  HG.copy(TAGHG).lerp(NACHTHG, U.nacht.value); skizzieren(s); document.documentElement.classList.toggle('nacht', !!W.dunkel || U.nacht.value > 0.5);
   groessePruefen(dt); zugSetzen(ich.z, ich.str, m, dt); andereSetzen(zeit, dt);
   const o = wegegruppe.userData.o; wegegruppe.position.set(o[0] - fokus[0], 0, o[1] - fokus[1]);
   for (const h of halte) { h.x.haus?.scale.setScalar(klemme(kopf.weit / 1500, 0.35, 1.15)); h.x.position = { x: h.q[0] - fokus[0], y: 0, z: h.q[1] - fokus[1] }; }
@@ -803,7 +800,7 @@ function schritt(jetzt) {
 function takt(jetzt) {
   requestAnimationFrame(takt);
   if (BILD?.ruht) return;
-  const flott = BILD?.seite || BILD?.flug || raus || jetzt - angefasst < 400 || kopf.hin || laden || bewegt, ruhig = !tempo && !laden && !kopf.hin && !bewegt;
+  const flott = BILD?.seite || BILD?.flug || jetzt - angefasst < 400 || kopf.hin || laden || bewegt, ruhig = !tempo && !laden && !kopf.hin && !bewegt;
   const abstand = flott ? 1000 / 60 : ruhig ? 500 : 1000 / W.bilder;
   if (jetzt - letztes >= abstand - 3) schritt(jetzt);
 }
@@ -822,4 +819,4 @@ try {
   console.error(e); $('name').textContent = 'Das hat nicht geklappt'; $('lage').textContent = e.message;
   if (BILD) parent.postMessage({ bereit: true }, location.origin);
 }
-if (location.hostname === 'localhost') window.pruefung = { BILD, get raus() { return raus; }, planen, neuPlanen: () => { geplant = 0; }, r, szene, kam, U, kopf, wahl, abstand, ganzeStrecke, zoomen, get stufe() { return stufe; }, get klein() { return klein; }, get fit() { return fit; }, kacheln, andere, nach, schritt, einrichten, malen, get ich() { return ich; }, get laden() { return laden; }, get bau() { return bau; }, get zeit() { return zeit; }, set zeit(t) { live = false; zeit = t; }, set tempo(t) { tempo = t; } };
+if (location.hostname === 'localhost') window.pruefung = { BILD, planen, neuPlanen: () => { geplant = 0; }, r, szene, kam, U, kopf, wahl, abstand, ganzeStrecke, zoomen, get stufe() { return stufe; }, get klein() { return klein; }, get fit() { return fit; }, kacheln, andere, nach, schritt, einrichten, malen, get ich() { return ich; }, get laden() { return laden; }, get bau() { return bau; }, get zeit() { return zeit; }, set zeit(t) { live = false; zeit = t; }, set tempo(t) { tempo = t; } };

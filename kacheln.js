@@ -35,9 +35,11 @@ async function roh(k) {
 }
 // Straßen je Stufe: [Muster, Breite]
 const STRASSEN = { 14: [[/Autobahn|Bundes/i, 24], [/Landes|Kreis/, 19], [/./, 13]], 12: [[/autobahn/i, 18], [/Bundes/, 14], [/Landes|Kreis/, 10], [/Gemeinde/, 6]], 10: [[/autobahn/i, 15], [/Bundes/, 10], [/Landes/, 6]], 8: [[/autobahn/i, 11], [/Bundes/, 6]], 6: [[/autobahn/i, 7]] };
+// Bauwerke, die man weit sieht: [Muster, Form, übliche Höhe in Metern, falls die Karte keine nennt]
+const MARKEN = [[/Windrad/, 'windrad', 100], [/Schornstein/, 'schlot', 60], [/Funkturm|Fernmeldeturm/, 'funk', 120], [/Kühlturm/, 'kuehl', 90], [/Gasometer/, 'rund', 60], [/turm/i, 'turm', 32]];
 const ORTAB = { 12: 400, 10: 4000, 8: 30000, 6: 150000 }; // ab so vielen Einwohnern bekommt ein Ort Namen und Häuser
 async function lesen(z, x, y, S) {
-  const d = { flaechen: [], wasser: [], strassen: [], gleise: [], tunnel: [], haeuser: [], reihen: [], orte: [], land: null };
+  const d = { flaechen: [], wasser: [], strassen: [], gleise: [], tunnel: [], haeuser: [], marken: [], reihen: [], orte: [], land: null };
   const q = QUELLE[z] ?? z, n = 2 ** (z - q), v = await merken(rohe, `${q}/${Math.floor(x / n)}/${Math.floor(y / n)}`, 12, () => roh(`${q}/${Math.floor(x / n)}/${Math.floor(y / n)}`));
   if (!v) return d;
   const dx = (x % n) * S, dy = (y % n) * S;
@@ -72,6 +74,9 @@ async function lesen(z, x, y, S) {
   const hier = ([a, b]) => a >= 0 && b >= 0 && a < S && b < S; // am Rand gehört alles nur einer Kachel
   if (z < 14) { alle('Name_Punkt', (p, ls) => { if (p.klasse === 'Ort' && p.einwohnerzahl >= ORTAB[z] && hier(ls[0][0])) d.orte.push({ name: p.name, zahl: p.einwohnerzahl, q: ls[0][0] }); }); return d; }
   alle('Vegetationslinie', (p, ls) => { if (/^Baumreihe/.test(p.klasse ?? '')) for (const l of ls) d.reihen.push(...geteilt(l).filter(hier)); });
+  const marke = (p, q) => { const art = MARKEN.find(([m]) => m.test(p.klasse ?? '')); if (art && hier(q)) d.marken.push({ q, art: art[1], h: p.hoehe > 10 ? p.hoehe : art[2] }); };
+  alle('Bauwerkspunkt', (p, ls) => marke(p, ls[0][0]));
+  alle('Bauwerksflaeche', (p, ringe) => { for (const r of ringe) { const l = r.length - 1, q = [0, 1].map((k) => r.slice(0, l).reduce((a, o) => a + o[k] / l, 0)); marke(p, q); if (d.marken.at(-1)?.q === q) d.marken.at(-1).r = Math.max(...r.map((o) => Math.hypot(o[0] - q[0], o[1] - q[1]))); } });
   alle('Gebaeudeflaeche', (p, ringe) => {
     if (/Unter/.test(p.lage ?? '')) return;
     for (const r of ringe) {
@@ -100,12 +105,12 @@ const farbe = {}, F = (x) => (farbe[x] ??= new THREE.Color(x)), WEISS = new THRE
 
 /** Dreiecke mit Farbe je Ecke. `fuss` ist die Hausmitte, um die ein Haus als Ganzes aufklappt. */
 export class Haufen {
-  p = []; n = []; c = []; u = []; m = []; fuss = [0, 0];
+  p = []; n = []; c = []; u = []; m = []; fuss = [0, 0]; marke = false; // marke: Wahrzeichen, das in der Zeichnung auch von fern zu sehen ist (steckt in u)
   drei(a, b, d, f, uv, mi) {
     const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], g = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
     const n = [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]], l = Math.hypot(...n);
     if (!(l > 1e-6)) return;
-    [a, b, d].forEach((q, i) => { this.p.push(...q); this.n.push(n[0] / l, n[1] / l, n[2] / l); const o = q[1] < 0.1 ? 0.78 : 1; this.c.push(f.r * o, f.g * o, f.b * o); this.u.push(...(uv ? uv[i] : [-1, -1])); this.m.push(...(mi ? mi[i] : this.fuss)); });
+    [a, b, d].forEach((q, i) => { this.p.push(...q); this.n.push(n[0] / l, n[1] / l, n[2] / l); const o = q[1] < 0.1 ? 0.78 : 1; this.c.push(f.r * o, f.g * o, f.b * o); this.u.push(...(uv ? [uv[i][0] + (this.marke ? 1000 : 0), uv[i][1]] : this.marke ? [-3, -3] : [-1, -1])); this.m.push(...(mi ? mi[i] : this.fuss)); });
   }
   wand(a, b, h, f) { // a, b am Boden, von außen gesehen links nach rechts
     const A = [a[0], 0, a[1]], B = [b[0], 0, b[1]], C = [b[0], h, b[1]], D = [a[0], h, a[1]], w = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5)), s = Math.max(1, Math.round(h / 4.5));
@@ -181,7 +186,7 @@ function haeuser(d, L, gleise, z) {
   for (const h of d.haeuser) {
     if (h.ring.some((q) => anLinie(q, gleise, 8))) continue; // Bahnsteigdächer würden die Züge verdecken
     w.fuss = h.mitte;
-    const bahnhof = /Bahnhof/.test(h.klasse), kirche = /Kirche|Kapelle|Dom|Kloster/.test(h.klasse);
+    const bahnhof = /Bahnhof/.test(h.klasse), kirche = /Kirche|Kapelle|Dom|Kloster/.test(h.klasse); w.marke = bahnhof || kirche || /Burg|Schloss|Stadion/.test(h.klasse);
     const H = Math.max(5, h.h * 1.2), f = F(h.f), k = kasten(h.ring), df = F(bahnhof ? '#d8432f' : L.dach[Math.floor(z() * L.dach.length)]);
     if (k.fuell > 0.7 && k.A < 1100) { // Bauklotz mit Satteldach
       const { x0, x1, y0, y1 } = k, e = (x, y) => [x * k.c - y * k.s, x * k.s + y * k.c], laengs = x1 - x0 >= y1 - y0, r = Math.min(x1 - x0, y1 - y0) * (kirche ? 0.8 : 0.48), u = 0.8, y = H - 0.4;
@@ -203,8 +208,24 @@ function haeuser(d, L, gleise, z) {
       E.forEach((a, i) => w.drei(a, E[(i + 1) % 4], S, df));
     }
   }
-  return w;
+  w.marke = true; const hell = F(L.haus[0]), rot = F('#d8432f');
+  for (const { q, art, h, r = 5 } of d.marken) {
+    if (anLinie(q, gleise, 9)) continue;
+    w.fuss = q; const ring = (y, a) => Array.from({ length: 13 }, (_, i) => [q[0] + Math.cos((i * Math.PI) / 6) * a, y, q[1] - Math.sin((i * Math.PI) / 6) * a]);
+    const rohr = (stufen) => stufen.slice(1).forEach(([y1, a1, f = hell], k) => { const [y0, a0] = stufen[k], u = ring(y0, a0), o = ring(y1, a1); for (let i = 0; i < 12; i++) { w.drei(u[i], u[i + 1], o[i + 1], f); w.drei(u[i], o[i + 1], o[i], f); } });
+    if (art === 'schlot') rohr([[0, 3.2], [h * 0.8, 2.3], [h * 0.86, 2.2, rot], [h * 0.92, 2.1], [h, 2, rot], [h, 0, rot]]);
+    else if (art === 'funk') rohr([[0, h * 0.045], [h * 0.52, h * 0.018], [h * 0.55, h * 0.05], [h * 0.6, h * 0.05], [h * 0.64, h * 0.015], [h, 0.5, rot]]);
+    else if (art === 'kuehl') rohr([[0, r], [h * 0.35, r * 0.75], [h * 0.75, r * 0.6], [h, r * 0.65], [h, 0]]);
+    else if (art === 'rund') rohr([[0, r], [h, r], [h * 1.05, 0]]);
+    else if (art === 'turm') rohr([[0, Math.min(r, 5)], [h * 0.75, Math.min(r, 5)], [h * 0.75, Math.min(r, 5) + 0.8], [h, 0, rot]]);
+    else { // Windrad: Der Rotor steht quer zum Westwind
+      rohr([[0, 2.2], [h, 1.2], [h + 1.5, 0]]); const v = wuerfelAus(q) * 2.09;
+      for (let i = 0; i < 3; i++) { const a = v + i * 2.0944, p = (l, b) => [q[0] - 2.4, h + Math.cos(a) * l - Math.sin(a) * b, q[1] + Math.sin(a) * l + Math.cos(a) * b], [A, B, C] = [p(0, -1), p(h * 0.12, 2.4), p(h * 0.45, 0)]; for (const [x, y, c] of [[A, B, C], [C, B, A]]) w.drei(x, y, c, hell); }
+    }
+  }
+  w.marke = false; return w;
 }
+const wuerfelAus = (q) => Math.abs(Math.sin(q[0] * 12.9898 + q[1] * 78.233));
 
 /** Von weitem stehen Spielzeughäuser für die Orte: in Siedlungsflächen verstreut, ganz weit draußen als Grüppchen am Ortsnamen. */
 function spielhaeuser(d, S, z, wuerfeln) {
@@ -235,28 +256,31 @@ const ballen = (teile) => mergeGeometries(teile.map(([x, y, z, r], n) => {
 const LAUB = ballen([[0, 0.1, 0, 0.78], [0.42, -0.22, 0.16, 0.56], [-0.36, -0.3, 0.3, 0.52], [-0.12, -0.18, -0.46, 0.56]]);
 const NADEL = mergeGeometries([[-0.55, 0.78, 0.95], [0.1, 0.6, 0.9], [0.72, 0.4, 0.85]].map(([y, r, h]) => new THREE.ConeGeometry(r, h, 9).translate(0, y, 0)));
 const OBEN = new THREE.Vector3(0, 1, 0);
-function baeume(d, S, gleise, z, weit, L, ernst, stoff, tiefe) {
+function baeume(d, S, gleise, z, weit, L, ernst, stoffe) {
   const orte = [], farben = L.baum ?? BAUM; // im Wald stehen die Bäume nur am Gleis dicht, das spart dem Handy viel Arbeit
   for (const { art, ringe, klasse } of d.flaechen) {
     const dicht = art === 'park' || art === 'wald' ? (weit ? 1600 : art === 'wald' ? 330 : 650) : art === 'wohn' && !weit ? 2400 : 0;
     if (!dicht) continue;
     const xs = ringe[0].map((q) => q[0]), ys = ringe[0].map((q) => q[1]), x0 = Math.max(0, Math.min(...xs)), x1 = Math.min(S, Math.max(...xs)), y0 = Math.max(0, Math.min(...ys)), y1 = Math.min(S, Math.max(...ys));
     if (x1 <= x0 || y1 <= y0) continue;
-    for (let i = Math.min(2500, ((x1 - x0) * (y1 - y0)) / dicht); i > 0; i--) { const q = [x0 + z() * (x1 - x0), y0 + z() * (y1 - y0)]; if (innen(q, ringe[0]) && (art !== 'wald' || weit || z() < 0.3 || anLinie(q, gleise, 220))) { q.nadel = ernst && art === 'wald' && z() < nadelAnteil(klasse); orte.push(q); } }
+    for (let i = Math.min(2500, ((x1 - x0) * (y1 - y0)) / dicht); i > 0; i--) { const q = [x0 + z() * (x1 - x0), y0 + z() * (y1 - y0)]; if (innen(q, ringe[0]) && (art !== 'wald' || weit || z() < 0.3 || anLinie(q, gleise, 220))) { q.wald = art !== 'wohn'; q.nadel = ernst && art === 'wald' && z() < nadelAnteil(klasse); orte.push(q); } }
   }
   for (const q of d.reihen) if (!anLinie(q, gleise, 30)) orte.push([q[0], q[1]]); // eine Reihe direkt am Gleis würde den Zug verdecken
   const seen = d.flaechen.filter((f) => f.art === 'wasser');
   const frei = orte.filter((q) => !anLinie(q, gleise, weit ? 48 : 13) && !seen.some((f) => innen(q, f.ringe[0])) && !anLinie(q, d.wasser, 8) && !d.strassen.some((s) => anLinie(q, [s.l], s.b / 2 + 2)) && !d.haeuser.some((h) => Math.abs(h.mitte[0] - q[0]) < 60 && Math.abs(h.mitte[1] - q[1]) < 60 && innen(q, h.ring)));
-  const laub = frei.filter((q) => !q.nadel), nadel = frei.filter((q) => q.nadel), krone = new THREE.InstancedMesh(ernst ? LAUB : KRONE, stoff, laub.length), spitz = nadel.length && new THREE.InstancedMesh(NADEL, stoff, nadel.length), stamm = new THREE.InstancedMesh(STAMM, stoff, frei.length), m = new THREE.Matrix4(), q0 = new THREE.Quaternion(), o = weit ? 1.1 : 0.75;
-  let a = 0, b = 0;
-  frei.forEach((q, i) => {
-    const s = (5 + z() * 4) * o, hoch = 0.95 + z() * 0.45, n = q.nadel, wo = n ? spitz : krone, k = n ? b++ : a++, f = n ? L.nadel : farben;
-    if (ernst) q0.setFromAxisAngle(OBEN, z() * 6.28);
-    wo.setMatrixAt(k, m.compose(new THREE.Vector3(q[0], 5 * o + s * hoch, q[1]), q0, new THREE.Vector3(n ? s * 0.8 : s, s * hoch * (n ? 1.25 : 1), n ? s * 0.8 : s))); wo.setColorAt(k, F(f[Math.floor(z() * f.length)]));
-    stamm.setMatrixAt(i, m.compose(new THREE.Vector3(q[0], 3.5 * o, q[1]), q0, new THREE.Vector3(o, 7 * o, o))); stamm.setColorAt(i, F(L.stamm ?? '#b98a5c'));
-  });
-  const alle = [krone, stamm, ...(spitz ? [spitz] : [])];
-  for (const x of alle) { x.castShadow = x.receiveShadow = true; x.frustumCulled = ernst; x.customDepthMaterial = tiefe; } // der Teppich rollt im Shader, dort stimmen die Grenzen nicht
+  // Vorn steht nur die Reihe am Gleis, der Rest ist eine eigene Gruppe: Die Zeichnung im Kopfbild lässt ihn weg, er macht fast alle Dreiecke aus.
+  const alle = [];
+  for (const [gruppe, hinten] of weit ? [[frei, false]] : [false, true].map((h) => [frei.filter((q) => anLinie(q, gleise, q.wald ? 55 : 32) !== h), h])) {
+    const st = hinten ? stoffe.wald : stoffe.baum, spitz = gruppe.filter((q) => q.nadel).length, mm = (g, n) => Object.assign(new THREE.InstancedMesh(g, st, n), { customDepthMaterial: hinten ? stoffe.tiefeWald : stoffe.tiefeBaum });
+    const krone = mm(ernst ? LAUB : KRONE, gruppe.length - spitz), nadel = mm(NADEL, spitz), stamm = mm(STAMM, gruppe.length), m = new THREE.Matrix4(), q0 = new THREE.Quaternion(), o = weit ? 1.1 : 0.75; let a = 0, b = 0;
+    gruppe.forEach((q, i) => {
+      const s = (5 + z() * 4) * o, hoch = 0.95 + z() * 0.45, n = q.nadel, wo = n ? nadel : krone, k = n ? b++ : a++, f = n ? L.nadel : farben;
+      if (ernst) q0.setFromAxisAngle(OBEN, z() * 6.28);
+      wo.setMatrixAt(k, m.compose(new THREE.Vector3(q[0], 5 * o + s * hoch, q[1]), q0, new THREE.Vector3(n ? s * 0.8 : s, s * hoch * (n ? 1.25 : 1), n ? s * 0.8 : s))); wo.setColorAt(k, F(f[Math.floor(z() * f.length)]));
+      stamm.setMatrixAt(i, m.compose(new THREE.Vector3(q[0], 3.5 * o, q[1]), q0, new THREE.Vector3(o, 7 * o, o))); stamm.setColorAt(i, F(L.stamm ?? '#b98a5c'));
+    });
+    for (const x of [krone, stamm, nadel]) if (x.count) { x.castShadow = x.receiveShadow = true; x.frustumCulled = ernst; x.userData.hinten = hinten; alle.push(x); } // der Teppich rollt im Shader, dort stimmen die Grenzen nicht
+  }
   return alle;
 }
 
@@ -310,8 +334,8 @@ export function kachelBauen(d, { farben, S, W, z: stufe, saat, haus3d, schienen3
   const f = teppich ? new THREE.Mesh(new THREE.BoxGeometry(S, 14, S, laengs ? 1 : 72, 1, laengs ? 72 : 1).translate(S / 2, -7, S / 2), [0, 1, 2, 3, 4, 5].map((i) => (i === 2 ? oben : stoffe.saum)))
     : new THREE.Mesh(new THREE.PlaneGeometry(S, S).rotateX(-Math.PI / 2).translate(S / 2, 0, S / 2), oben);
   f.receiveShadow = true; f.frustumCulled = !teppich; if (teppich) { f.castShadow = true; f.customDepthMaterial = stoffe.tiefeBoden; } gruppe.add(f);
-  if (haus3d && d.haeuser.length) gruppe.add(haeuser(d, L, frei.filter((l) => !l.strasse), z).netz(stoffe.haus, stoffe.tiefeHaus));
-  if (haus3d) gruppe.add(...baeume(d, S, frei, z, weit, L, ernst, stoffe.baum, stoffe.tiefeBaum));
+  if (haus3d && (d.haeuser.length || d.marken.length)) gruppe.add(haeuser(d, L, frei.filter((l) => !l.strasse), z).netz(stoffe.haus, stoffe.tiefeHaus));
+  if (haus3d) gruppe.add(...baeume(d, S, frei, z, weit, L, ernst, stoffe));
   if (!ernst && einzel.length) { // Holzbrettchen oder aufgedruckt; der Druck rollt sich mit dem Teppich auf
     const x = schienen3d ? schienen(einzel, PROFIL.schmal).netz(stoffe.schiene) : schwellen(schienen(einzel.map(geteilt), PROFIL.druck), einzel).netz(stoffe.druck);
     x.castShadow = !!schienen3d; x.frustumCulled = !teppich; gruppe.add(x);
