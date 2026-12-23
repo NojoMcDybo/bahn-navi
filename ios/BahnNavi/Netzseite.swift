@@ -2,9 +2,12 @@ import SwiftUI
 import WebKit
 
 /// Eine mitgelieferte Webseite (Karte von oben, 3D-Karte oder Live-Hilfe) in der App. Die Dateien liegen im Paket unter web/.
-@MainActor final class Netzseite: NSObject, WKNavigationDelegate, WKUIDelegate {
+@MainActor @Observable final class Netzseite: NSObject, WKNavigationDelegate, WKUIDelegate {
     let ansicht: WKWebView
-    var nachricht: ((Any) -> Void)?
+    @ObservationIgnored var nachricht: ((Any) -> Void)?
+    /// Eine Textdatei aus dem Paket (Lizenzen), die über der Seite aufgeht
+    struct Text: Identifiable { let id = UUID(); let inhalt: String }
+    var text: Text?
 
     /// `speicher`: Werte, die die Seite beim Start in ihrem Speicher finden soll. `huelle`: Die Seite meldet sich bei der App.
     init(_ seite: String, _ parameter: [String: String] = [:], speicher: [String: String] = [:], stil: String = "", huelle: Bool = false) {
@@ -37,9 +40,20 @@ import WebKit
 
     /// Fremde Seiten (Quellen, Lizenzen) gehören in Safari, nicht in die App.
     func webView(_ webView: WKWebView, decidePolicyFor a: WKNavigationAction) async -> WKNavigationActionPolicy {
+        if let u = a.request.url, u.scheme == "bahnnavi", a.targetFrame == nil { // eigener Link mit target=_blank: Die Seite darunter bleibt stehen
+            text = Self.datei(u).flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map { Text(inhalt: $0) }
+            return .cancel
+        }
         guard let u = a.request.url, u.scheme != "bahnnavi", u.scheme != "about", a.targetFrame?.isMainFrame ?? true else { return .allow }
         if u.scheme == "https", a.navigationType == .linkActivated { await UIApplication.shared.open(u) }
         return .cancel
+    }
+
+    /// Datei im Paket zu einer Adresse. Nichts außerhalb von web/, auch nicht über „..“.
+    nonisolated static func datei(_ u: URL) -> URL? {
+        guard let web = Bundle.main.resourceURL?.appending(path: "web").standardizedFileURL else { return nil }
+        let d = web.appending(path: u.path(percentEncoded: false)).standardizedFileURL
+        return d.pathComponents.starts(with: web.pathComponents) && d.pathComponents.count > web.pathComponents.count ? d : nil
     }
 
     private final class Bote: NSObject, WKScriptMessageHandler {
@@ -48,9 +62,9 @@ import WebKit
         func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { tun(m.body) }
     }
     private final class Paket: NSObject, WKURLSchemeHandler {
-        private let arten = ["html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "png": "image/png"]
+        private let arten = ["html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "png": "image/png", "txt": "text/plain; charset=utf-8"]
         func webView(_ w: WKWebView, start auftrag: any WKURLSchemeTask) {
-            guard let u = auftrag.request.url, let d = Bundle.main.url(forResource: u.lastPathComponent, withExtension: nil, subdirectory: "web"), let daten = try? Data(contentsOf: d),
+            guard let u = auftrag.request.url, let d = Netzseite.datei(u), let daten = try? Data(contentsOf: d),
                   let kopf = HTTPURLResponse(url: u, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": arten[d.pathExtension] ?? "application/octet-stream", "Content-Length": "\(daten.count)"])
             else { return auftrag.didFailWithError(URLError(.fileDoesNotExist)) }
             auftrag.didReceive(kopf); auftrag.didReceive(daten); auftrag.didFinish()
@@ -58,13 +72,26 @@ import WebKit
         func webView(_ w: WKWebView, stop auftrag: any WKURLSchemeTask) {}
     }
 }
-struct NetzAnsicht: UIViewRepresentable {
+struct NetzAnsicht: View {
+    @Bindable var seite: Netzseite
+    var body: some View {
+        Netzflaeche(seite: seite).sheet(item: $seite.text) { t in
+            NavigationStack {
+                ScrollView { Text(t.inhalt).font(.caption.monospaced()).frame(maxWidth: .infinity, alignment: .leading).padding(16) }
+                    .navigationTitle("Lizenzen").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { seite.text = nil } } }
+            }
+        }
+    }
+}
+private struct Netzflaeche: UIViewRepresentable {
     let seite: Netzseite
     func makeUIView(context: Context) -> WKWebView { seite.ansicht }
     func updateUIView(_ v: WKWebView, context: Context) {}
 }
 
 /// Reiter „Karte“: alle Züge von oben, der eigene hervorgehoben. Antippen führt weiter in die 3D-Karte.
+/// Auf anderen Reitern bleibt die Seite offen und ruht, 3D im selben Fenster kostet zu viel Speicher und geht zu.
 struct KartenSeite: View {
     @Environment(Lager.self) private var lager
     @State private var seite: Netzseite?
@@ -74,10 +101,13 @@ struct KartenSeite: View {
             Color.grund.ignoresSafeArea()
             if let seite { NetzAnsicht(seite: seite).id(ObjectIdentifier(seite)).ignoresSafeArea() }
         }
-        .onAppear(perform: laden).onChange(of: lager.zug?.tripId) { if lager.bereich == .karte { laden() } }
+        .onAppear(perform: laden).onDisappear { if seite?.ansicht.url?.path() == "/welt.html" { seite = nil } }
+        .onChange(of: meiner) { if lager.bereich == .karte { laden() } }
     }
+    /// Nur ein Zug mit Fahrkarte ist der eigene. Der ICE im Bild wechselt von selbst und darf die Karte nicht neu laden.
+    private var meiner: String? { lager.zugKarte == nil ? nil : lager.zug?.tripId }
     private func laden() {
-        let t = lager.zug?.tripId
+        let t = meiner
         guard seite == nil || t != trip else { seite?.js("localStorage.setItem('bahn-navi:von', \(Kern.json(lager.lichtOrt)))"); return }
         trip = t; seite = Netzseite("karte.html", t.map { ["trip": $0] } ?? [:], speicher: ["von": lager.lichtOrt])
     }

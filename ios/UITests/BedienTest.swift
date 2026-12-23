@@ -7,10 +7,10 @@ import XCTest
     private func tippe(_ name: String, _ warten: Double = 6) { let k = app.buttons[name].firstMatch; XCTAssertTrue(k.waitForExistence(timeout: warten), name); k.tap() }
 
     /// Das Gerät steht auf dem Gegenteil: Hell und Dunkel folgen der Sonne, nicht der Einstellung.
-    private func starten(_ licht: String) {
+    private func starten(_ licht: String, beispiel: Bool = true) {
         continueAfterFailure = false
         XCUIDevice.shared.appearance = licht == "tag" ? .dark : .light
-        app.launchArguments = ["-licht", licht, "-beispiel"]
+        app.launchArguments = ["-licht", licht] + (beispiel ? ["-beispiel"] : [])
         app.launch()
     }
     private var rad: XCUIElement { app.descendants(matching: .any)["Abfahrten"].firstMatch }
@@ -62,6 +62,17 @@ import XCTest
         sleep(10); bild("10-nacht-netz")
     }
 
+    /// Echter Zug, also mit Netz. Kommt keiner, bleibt der Test ehrlich ausgelassen statt grün.
+    func testDreiD() throws {
+        starten("tag", beispiel: false)
+        let zug = app.buttons.matching(NSPredicate(format: "label CONTAINS 'nächster Halt'")).firstMatch
+        guard zug.waitForExistence(timeout: 40) else { bild("11-kein-zug"); throw XCTSkip("Kein laufender Zug vom Fahrplandienst") }
+        zug.tap()
+        // Den Namen setzt welt.js, also laufen three.js und die Kachelleser
+        XCTAssertTrue(app.webViews.descendants(matching: .any)["Zurück zur Startseite"].firstMatch.waitForExistence(timeout: 40))
+        sleep(15); bild("11-3d")
+    }
+
     /// Die eingebetteten Seiten liegen im Paket und laufen. Ob Fahrdaten kommen, hängt am Netz und zeigt sich nur im Bild.
     func testKarteUndLiveHilfe() {
         starten("tag")
@@ -77,6 +88,12 @@ import XCTest
         XCTAssertLessThan(feld.frame.maxY, app.keyboards.firstMatch.frame.minY); XCTAssertGreaterThan(feld.frame.minY, 0)
         bild("6b-zugsuche")
         app.typeText("\n"); XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS 'GeoBasis'")).firstMatch.tap()
+        let lizenzen = app.webViews.links["Lizenzen der Bibliotheken"].firstMatch
+        XCTAssertTrue(lizenzen.waitForExistence(timeout: 5)); lizenzen.tap()
+        XCTAssertTrue(app.navigationBars["Lizenzen"].waitForExistence(timeout: 5)); sleep(1); bild("6c-lizenzen")
+        tippe("Fertig"); XCTAssertTrue(app.navigationBars["Lizenzen"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(feld.value as? String, "ICE", "die Karte darunter bleibt stehen")
         app.tabBars.buttons["Fahren"].tap()
         tippe("Fahrplan drucken")
         tippe("Live-Hilfe", 12)

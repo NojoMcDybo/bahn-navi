@@ -1,3 +1,5 @@
+import SwiftUI
+import WebKit
 import XCTest
 @testable import BahnNavi
 
@@ -57,8 +59,43 @@ import XCTest
         let rest = try FileManager.default.contentsOfDirectory(atPath: ordner.path())
         XCTAssertEqual(rest.count, 1); XCTAssertTrue(rest[0].hasPrefix("sammlung-unlesbar"))
     }
+    func testPaketLiefertNurAusWeb() throws {
+        func datei(_ s: String) throws -> URL? { Netzseite.datei(try XCTUnwrap(URL(string: "bahnnavi://app/\(s)"))) }
+        for n in ["bib/three.module.min.js", "bib/maplibre-gl.js", "bib/lizenzen.txt", "karte.html?trip=1"] { XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(datei(n)).path()), n) }
+        for n in ["../kern.js", "bib/../../Info.plist", "%2e%2e/kern.js", "bib/%2e%2e%2f%2e%2e%2fkern.js", "..", ""] {
+            if let d = try datei(n) { XCTAssertTrue(d.path().contains("/web/"), n); XCTAssertFalse(FileManager.default.fileExists(atPath: d.path()), n) }
+        }
+    }
+    private func warte(_ was: String, _ bis: () async throws -> Bool) async throws {
+        for _ in 0..<150 { if try await bis() { return }; try await Task.sleep(for: .milliseconds(200)) }
+        XCTFail(was)
+    }
+    private func js(_ w: WKWebView, _ text: String) async throws -> Any? { try await w.callAsyncJavaScript(text, contentWorld: .page) }
+    /// MapLibre und three.js kommen ohne Netz aus dem Paket
+    func testBibliothekenLaufenAusDemPaket() async throws {
+        let seite = Netzseite("karte.html"), w = seite.ansicht
+        try await warte("MapLibre") { try await js(w, "return typeof maplibregl") as? String == "object" }
+        let da = try await js(w, "return performance.getEntriesByType('resource').map((x) => x.name).filter((x) => /jsdelivr|unpkg/.test(x)).length + (await import('./bib/three.core.js')).REVISION") as? String
+        XCTAssertEqual(da, "0188")
+    }
+    /// Beim Reiterwechsel bleibt die Karte offen und ruht
+    func testKarteBleibtOffenUndRuht() async throws {
+        func netz(_ v: UIView) -> WKWebView? { v as? WKWebView ?? v.subviews.lazy.compactMap(netz).first }
+        let lager = Lager(), szene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene), fenster = UIWindow(windowScene: szene)
+        fenster.rootViewController = UIHostingController(rootView: Schale().environment(lager)); fenster.makeKeyAndVisible()
+        defer { fenster.isHidden = true }
+        lager.bereich = .karte
+        var w: WKWebView!
+        try await warte("Karte") { w = netz(fenster); return w != nil }
+        try await warte("sichtbar") { try await js(w, "return !document.hidden && document.readyState === 'complete' && (window.marke = 7) === 7") as? Bool == true }
+        lager.bereich = .fahren
+        try await warte("ruht") { try await js(w, "return document.hidden") as? Bool == true }
+        lager.bereich = .karte
+        try await warte("wieder da") { try await js(w, "return !document.hidden && window.marke === 7") as? Bool == true }
+        XCTAssertTrue(netz(fenster) === w)
+    }
     /// Die 3D-Karte und die Live-Hilfe müssen im Paket liegen
     func testWebseitenSindDabei() {
-        for n in ["karte.html", "karte.js", "routen.js", "routennetz.js", "teile.js", "welt.html", "welt.js", "index.html", "app.js", "stil.css", "kern.js"] { XCTAssertNotNil(Bundle.main.url(forResource: n, withExtension: nil, subdirectory: "web"), n) }
+        for n in ["karte.html", "karte.js", "routen.js", "routennetz.js", "teile.js", "welt.html", "welt.js", "index.html", "app.js", "stil.css", "kern.js", "vorrat.js"] { XCTAssertNotNil(Bundle.main.url(forResource: n, withExtension: nil, subdirectory: "web"), n) }
     }
 }
