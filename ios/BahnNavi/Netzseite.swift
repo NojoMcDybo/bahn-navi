@@ -1,3 +1,4 @@
+import Network
 import SwiftUI
 import WebKit
 
@@ -35,6 +36,14 @@ import WebKit
             u.percentEncodedQuery = u.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         }
         ansicht.load(URLRequest(url: u.url!))
+    }
+    /// Holt vorab, was 3D zuerst braucht (vorrat.js). Es landet im gemeinsamen Zwischenspeicher aller Seiten, die unsichtbare Seite ist danach wieder weg.
+    /// Nicht im Datensparmodus. Geht etwas schief, lädt 3D wie sonst.
+    static func vorwaermen(_ z: Abschnitt) async {
+        guard let trip = z.tripId, !Beispiel.an, await NWPathMonitor().first(where: { _ in true })?.isConstrained == false else { return }
+        let seite = Netzseite("bib/lizenzen.txt") // irgendeine Seite aus dem Paket, die selbst nichts lädt
+        while seite.ansicht.isLoading { do { try await Task.sleep(for: .milliseconds(50)) } catch { return } }
+        _ = try? await seite.ansicht.callAsyncJavaScript("await (await import('/vorrat.js')).vorwaermen(trip, ab); return true", arguments: ["trip": trip, "ab": z.ab ?? 0], contentWorld: .page)
     }
     func js(_ text: String) { ansicht.evaluateJavaScript(text) }
 

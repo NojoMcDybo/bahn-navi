@@ -224,6 +224,7 @@ struct Fahren: View {
     /// Zeile für Zeile, jede mit einem kleinen Ruck
     private func drucken() async {
         guard gezeigt != nil || lager.karte != nil else { return }
+        if fertig, gezeigt == lager.karte { return } // nur vom anderen Reiter zurück
         fertig = false
         if gezeigt != nil, !fliegt {
             withAnimation(ruhig ? nil : .easeIn(duration: 0.25)) { gedruckt = 0 }
@@ -240,12 +241,14 @@ struct Fahren: View {
         let neu = gezeigt == nil
         withAnimation(weich) { gezeigt = k }
         if lager.karten.suffix(2).contains(where: { $0.id == k.id }) { Task { await lager.spaeter() } }
-        if ruhig { gedruckt = 1; fertig = true; return }
         do {
-            try await Task.sleep(for: .seconds(neu ? 0.45 : 0.06))
-            for i in 1...28 where !faltet { gedruckt = Double(i) / 28; try await Task.sleep(for: .milliseconds(55)) }
+            if ruhig { gedruckt = 1; fertig = true; try await Task.sleep(for: .seconds(1.5)) } else {
+                try await Task.sleep(for: .seconds(neu ? 0.45 : 0.06))
+                for i in 1...28 where !faltet { gedruckt = Double(i) / 28; try await Task.sleep(for: .milliseconds(55)) }
+                withAnimation(.easeOut(duration: 0.25)) { fertig = true }
+            }
         } catch { return } // eine andere Karte ist dran
-        withAnimation(.easeOut(duration: 0.25)) { fertig = true }
+        if let z = lager.zug, lager.zugKarte?.id == k.id { await Netzseite.vorwaermen(z) } // wer hier noch steht, sieht sich den Zug vielleicht gleich in 3D an
     }
     private func sammeln(_ k: Karte) async {
         guard lager.sammeln(k) else { return }
@@ -269,7 +272,8 @@ struct Fahren: View {
             HStack { ProgressView().tint(.white); Text("Karte wird geladen") }.padding(.top, 8)
             Button("Abbrechen") { schliessen() }.buttonStyle(.plain).fontWeight(.semibold).frame(minHeight: 44).padding(.top, 8)
         }
-        .foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, m.g.height / 2 + 40).transition(.opacity)
+        .foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24).padding(.top, m.g.height / 2 + 40)
+        .transition(ruhig ? .identity : .asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.4).delay(0.95)), removal: .opacity)) // nur wer wirklich wartet, sieht den Hinweis
     }
     private func oeffnen(_ m: Mass) async {
         guard stufe == .zu, welt == nil, let z = lager.zug, let trip = z.tripId else { return }
@@ -292,7 +296,7 @@ struct Fahren: View {
         welt = seite
         withAnimation(ruhig ? nil : .smooth(duration: 0.9)) { stufe = .gross }
         let start = Date.now
-        while !gemeldet || Date.now.timeIntervalSince(start) < (ruhig ? 0 : 1.5) {
+        while !gemeldet || Date.now.timeIntervalSince(start) < (ruhig ? 0 : 0.95) {
             try? await Task.sleep(for: .milliseconds(80))
             guard welt === seite else { return }
             if Date.now.timeIntervalSince(start) > 25 { break }

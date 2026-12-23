@@ -78,6 +78,18 @@ import XCTest
         let da = try await js(w, "return performance.getEntriesByType('resource').map((x) => x.name).filter((x) => /jsdelivr|unpkg/.test(x)).length + (await import('./bib/three.core.js')).REVISION") as? String
         XCTAssertEqual(da, "0188")
     }
+    /// Vorwärmen hilft nur, wenn eine zweite Seite dieselben Kacheln aus dem Zwischenspeicher bekommt. Die Zeiten liegen bei den Bildern, das Netz im Bau schwankt.
+    func testKachelnLiegenFuerDieNaechsteSeiteBereit() async throws {
+        var zeiten: [Double] = []
+        for _ in 0..<2 {
+            let w = Netzseite("bib/lizenzen.txt").ansicht
+            try await warte("Seite") { !w.isLoading }
+            let r = try await js(w, "const v = await import('/vorrat.js'), t = performance.now(); try { const k = await Promise.all(v.kachelnUm([{ lat: 51.67, lon: 7.8 }]).map((x) => v.kachelHolen(x))); return [performance.now() - t, k.length]; } catch (e) { return null; }") as? [Double]
+            guard let r else { throw XCTSkip("Kein Netz") }
+            XCTAssertGreaterThan(r[1], 0); zeiten.append(r[0])
+        }
+        let a = XCTAttachment(string: "erste Seite \(zeiten[0]) ms, zweite Seite \(zeiten[1]) ms"); a.name = "12-vorrat"; a.lifetime = .keepAlways; add(a)
+    }
     /// Beim Reiterwechsel bleibt die Karte offen und ruht
     func testKarteBleibtOffenUndRuht() async throws {
         func netz(_ v: UIView) -> WKWebView? { v as? WKWebView ?? v.subviews.lazy.compactMap(netz).first }
