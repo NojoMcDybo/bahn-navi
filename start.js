@@ -2,6 +2,7 @@
 import * as api from './api.js';
 import { NAHVERKEHR } from './kern.js';
 import { uhr, dauer, merken, lesen, el, licht } from './teile.js';
+import { vorwaermen } from './vorrat.js';
 import { zugart, lackierung } from './zugarten.js';
 import { EBENEN, BREITE, ebeneZeichnen, zugZeichnen } from './zeichnung.js';
 import { verbindungen, treffer, laufend, weg, ortsname, stapel, sammeln, summe, zustand, zugDerKarte, minuten } from './ios/werkzeug/bruecke.js';
@@ -44,6 +45,7 @@ document.addEventListener('visibilitychange', pausen); RUHIG.addEventListener('c
 /** Anderer Zug: Der alte fährt nach rechts hinaus, bis auch der letzte Wagen weg ist, der neue kommt von links. */
 async function zugZeigen(z, karte) {
   const gleich = s.zug && s.zug.tripId === z?.tripId; s.zug = z; s.zugKarte = karte; anzeigen(); if (gleich || !z) return;
+  if (karte) setTimeout(() => { if (s.zug === z) vorwaermen(z.tripId, z.ab); }, 1500); // erst wenn der Druck durch ist und der Fahrplan bleibt
   const art = zugart(z.voll, z.mode, { linie: z.linie, q: z.ort }), bild = zugZeichnen(art, lackierung(art, z.betreiber)), alt = zugEl.firstChild;
   if (alt && !RUHIG.matches) { await ende(bewege(zugEl, [{ translate: 0 }, { translate: `${alt.getBoundingClientRect().width + M.w * 0.2}px` }], { duration: 900, easing: 'ease-in' })); if (s.zug !== z) return; }
   zugEl.innerHTML = bild; bewege(zugEl, [{ translate: `${-M.w - 60}px` }, { translate: 0 }], { duration: 1100, easing: 'ease-out' });
@@ -212,8 +214,10 @@ function seiteZeigen(name) {
   if (name === app.dataset.seite) return; app.dataset.seite = name;
   for (const x of ['fahren', 'karte', 'sammlung']) $(x).hidden = x !== name;
   for (const b of $('reiter').children) if (b.value === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-  $('karte').querySelector('iframe')?.remove(); // die 3D-Karte rechnet nur, solange man sie sieht
-  if (name === 'karte') { const f = el('iframe', { title: 'Alle Züge von oben', src: `karte.html?${new URLSearchParams({ ...(s.zugKarte && { trip: s.zug.tripId }), ...LICHT })}` }); einpassen(f, '76px'); $('karte').append(f); }
+  // Die Karte von oben bleibt offen und ruht, bis man zurückkommt. 3D im selben Rahmen kostet zu viel Speicher und geht zu.
+  const war = $('karte').querySelector('iframe'), src = `karte.html?${new URLSearchParams({ ...(s.zugKarte && { trip: s.zug.tripId }), ...LICHT })}`;
+  if (war && (!war.contentWindow.location.pathname.endsWith('/karte.html') || (name === 'karte' && war.getAttribute('src') !== src))) war.remove();
+  if (name === 'karte' && !war?.isConnected) { const f = el('iframe', { title: 'Alle Züge von oben', src }); einpassen(f, '76px'); $('karte').append(f); }
   if (name === 'sammlung') sammlungZeigen(); pausen();
 }
 $('reiter').onclick = (e) => { const b = e.target.closest('button'); if (b) seiteZeigen(b.value); };
@@ -226,8 +230,8 @@ async function oeffnen() {
   const rahmen = el('iframe', { id: 'welt', title: 'Dein Zug in 3D', src: `welt.html?${new URLSearchParams({ trip: z.tripId, bild: '1', ...LICHT, je: (M.e * 16).toFixed(2), kopf: Math.round(M.w * 0.3), ...(k && z.ab && { zeit: z.ab }), ...(um && { halt: z.nach, um: um.tripId, von: um.von, nach: um.nach, linie: um.name }) })}` });
   einpassen(rahmen, '0px'); const ich = welt = { rahmen }; ich.bereit = new Promise((ok) => { ich.melden = ok; setTimeout(() => ok({}), 25000); });
   $('buehne').before(rahmen); history.pushState({ welt: 1 }, ''); app.classList.add('gross'); $('warten').hidden = false; $('warten').children[0].textContent = z.name; $('warten').children[1].textContent = z.richtung ? `nach ${z.richtung}` : `nächster Halt ${z.naechster}`;
-  bewege($('warten'), [{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: 300, fill: 'backwards' });
-  const [da] = await Promise.all([ich.bereit, warte(1500)]); if (welt !== ich) return;
+  bewege($('warten'), [{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: 950, fill: 'backwards' }); // nur wer wirklich wartet, sieht den Hinweis
+  const [da] = await Promise.all([ich.bereit, warte(950)]); if (welt !== ich) return;
   pult({ name: '3D-Karte bereit', ms: Math.round(performance.now() - start) }); $('warten').hidden = true; rahmen.style.opacity = 1;
   // Von vorn nach hinten klappen die Ebenen an der Schiene um wie in einem Aufklappbuch
   klapper = ebenen.toReversed().map((e, n) => bewege(e.w, [{ transform: 'rotateX(0deg)', opacity: 1 }, { opacity: 1, offset: 0.7 }, { transform: 'rotateX(88deg)', opacity: 0 }], { duration: 530, delay: n * 105, easing: 'ease-in-out' }));

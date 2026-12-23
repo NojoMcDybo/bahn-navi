@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoundedBoxGeometry } from './bib/RoundedBoxGeometry.js';
 import { zuege, fahrtHolen } from './api.js';
 import { kurz, ortsname, echtzeitVerloren, fahrplan, meterZurZeit, punktBei, strecke, polylinie, zugName, minuten, sonnenhoehe, umsteigeText, verbinden } from './kern.js';
 import { kachelDaten, kachelBauen, schienen, gleisabstand, Haufen, FARBEN, PROFIL } from './kacheln.js';

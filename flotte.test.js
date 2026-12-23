@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { strecke } from './kern.js';
-import { flotte, teilBei, ortBei, richtung, umriss, nahe, schilder, finden } from './flotte.js';
+import { packen } from './routennetz.js';
+import { flotte, teilBei, ortBei, meterBei, richtung, umriss, nahe, schilder, finden } from './flotte.js';
 
 const T = Date.parse('2026-12-23T17:00:00Z'), z = (m) => new Date(T + m * 60000).toISOString();
 const kodiert = (punkte) => { let a = 0, b = 0; const w = (v) => { let x = v < 0 ? -v * 2 - 1 : v * 2, s = ''; while (x >= 32) { s += String.fromCharCode((x % 32) + 32 + 63); x = Math.floor(x / 32); } return s + String.fromCharCode(x + 63); }; return punkte.map(([p, q]) => { const x = Math.round(p * 1e5), y = Math.round(q * 1e5), s = w(x - a) + w(y - b); a = x; b = y; return s; }).join(''); };
@@ -60,4 +61,10 @@ test('Suche findet Züge nach Name, Anfang und Nummer', () => {
   assert.deepEqual(f('re 3'), ['RE3']); assert.deepEqual(f('RE'), ['RE3', 'RE34']); assert.deepEqual(f('ice2'), ['ICE 26', 'ICE 278']); assert.deepEqual(f('26'), ['ICE 26', '26']);
   assert.deepEqual(f('RE3 / S9'), ['RE3', 'S9']); assert.deepEqual(f('re3 und ice 26'), ['RE3', 'ICE 26']); assert.deepEqual(f('ic 554'), ['Ex6 (IC 554)']);
   assert.deepEqual(f('RE99'), []); for (const leer of ['', '  ', ' / ,', '()']) assert.equal(f(leer), null);
+});
+test('grobe Linien: gleicher Ort auf 100 m, gleiche Richtung, und feine ersetzen sie', () => {
+  const punkte = Array.from({ length: 60 }, (_, i) => ({ lat: 51 + i * 0.0021, lon: 7 + i * 0.0043 })), lang = (s) => { const x = teil('A', 'SUBURBAN', 0, 10, 7, 7.25); return { ...x, polyline: packen(punkte, s) }; };
+  const fein = flotte([lang(5)]), grob = flotte([lang(3)], new Map(), 3), [f, g] = [fein, grob].map((m) => m.get('A').teile[0]);
+  for (let m = 1; m < 10; m++) { const t = T + m * 60000, a = ortBei(f, t), b = ortBei(g, t); assert.ok(Math.hypot((a.lat - b.lat) * 111320, (a.lon - b.lon) * 70000) < 100); assert.ok(Math.abs(richtung(f.str, meterBei(f, t)) - richtung(g.str, meterBei(g, t), 750)) < 8); }
+  assert.equal(flotte([lang(5)], grob).get('A').teile[0].str, undefined);
 });

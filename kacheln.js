@@ -1,11 +1,11 @@
 // Macht aus einer Vektorkachel von basemap.de Boden, Häuser, Bäume und Gleise. Alle Maße in Metern, Ursprung ist die Nordwestecke.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { VectorTile } from 'https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2.0.4/+esm';
+import { mergeGeometries } from './bib/BufferGeometryUtils.js';
+import { VectorTile } from './bib/vector-tile.js';
 import { einzeln } from './gleise.js';
-import Pbf from 'https://cdn.jsdelivr.net/npm/pbf@4.0.1/+esm';
+import { kachelHolen } from './vorrat.js';
+import Pbf from './bib/pbf.js';
 
-const ADRESSE = 'https://sgx.geodatenzentrum.de/gdz_basemapde_vektor/tiles/v2/bm_web_de_3857/';
 export const FARBEN = {
   teppich: { boden: '#8fbf7a', wohn: '#a8cf8c', gewerbe: '#c9b8d8', park: '#6fae62', wasser: '#5aa9d6', weg: '#8b93a3', rand: '#f1e6c8', strich: '#fff7e0', platz: '#e6d3a8', haus: ['#e8705a', '#f2b84b', '#5f9fd0', '#f4ead2', '#d98cb0', '#7cc0a8'], dach: ['#c84f3f', '#8d5a3b', '#46719c'], gleis: '#b98246' },
   holz: { boden: '#d9e3b4', wohn: '#e3e6bd', gewerbe: '#e8dcc6', park: '#a9cc8a', wasser: '#8fcbe0', weg: '#fbf3e2', rand: '#e4d9bd', strich: '#e2cfae', platz: '#f3e0bd', haus: ['#f7efe0', '#f3c9a5', '#f0d68a', '#b9d8cf', '#e9b3a6', '#cfd8ea'], dach: ['#e0785c', '#d99a4e', '#7fa8a0', '#c9707a'], gleis: '#c79a63' },
@@ -31,10 +31,7 @@ const merken = (speicher, k, max, holen) => {
 const rohe = new Map(), fertige = new Map();
 export const kachelDaten = (z, x, y, S) => merken(fertige, `${z}/${x}/${y}`, 60, () => lesen(z, x, y, S));
 async function roh(k) {
-  const r = await fetch(`${ADRESSE}${k}.pbf`, { signal: AbortSignal.timeout(20000) });
-  if (r.status === 404) return null; // außerhalb Deutschlands gibt es keine Kacheln
-  if (!r.ok) throw new Error(`Karte meldet ${r.status}`);
-  return new VectorTile(new Pbf(new Uint8Array(await r.arrayBuffer())));
+  const b = await kachelHolen(k); return b && new VectorTile(new Pbf(b));
 }
 // Straßen je Stufe: [Muster, Breite]
 const STRASSEN = { 14: [[/Autobahn|Bundes/i, 24], [/Landes|Kreis/, 19], [/./, 13]], 12: [[/autobahn/i, 18], [/Bundes/, 14], [/Landes|Kreis/, 10], [/Gemeinde/, 6]], 10: [[/autobahn/i, 15], [/Bundes/, 10], [/Landes/, 6]], 8: [[/autobahn/i, 11], [/Bundes/, 6]], 6: [[/autobahn/i, 7]] };

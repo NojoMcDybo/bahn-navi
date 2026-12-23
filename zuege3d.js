@@ -1,7 +1,7 @@
 // Zugmodelle in echten Metern: Länge in x (vorn ist +x), Höhe ab Schienenoberkante, Breite in z. Eigene, vereinfachte Formen ohne Logos.
 import * as THREE from 'three';
 import { LACK, hoehe, nasen } from './zugarten.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from './bib/BufferGeometryUtils.js';
 
 // Halber Querschnitt von der Schürze zum Dach: Breite, Höhe, Lage im Bild
 const RING = [[0.84, 0, 0], [0.97, 0.05, 0.05], [1, 0.18, 0.18], [1, 0.56, 0.54], [0.97, 0.74, 0.7], [0.87, 0.87, 0.81], [0.66, 0.955, 0.89], [0.35, 0.992, 0.95], [0, 1, 1]];

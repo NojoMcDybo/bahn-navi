@@ -73,14 +73,16 @@ function schild(id) {
 // ---------- Züge laden ----------
 let alle = new Map(), geladen = null, laeuft = false, filter = '', gewaehlt = null, fehler = '', treffer = null, weit = false;
 const kasten = (rand) => { const b = karte.getBounds(), w = (b.getEast() - b.getWest()) * rand, h = (b.getNorth() - b.getSouth()) * rand; return { west: Math.max(5.5, b.getWest() - w), ost: Math.min(15.5, b.getEast() + w), sued: Math.max(47, b.getSouth() - h), nord: Math.min(55.2, b.getNorth() + h) }; };
-/** Von weitem reicht alle zehn Minuten eine Abfrage für das ganze Bild (rund 6 MB), aus der Nähe kommen jede Minute frische Zeiten und U-Bahn und Tram dazu. */
+/** Auf einem anderen Reiter oder im Hintergrund lädt und zeichnet die Karte nichts. */
+const ruht = () => document.hidden || window.frameElement?.offsetParent === null;
+/** Von weitem reicht alle zehn Minuten eine Abfrage für das ganze Bild (gepackt rund 1 MB, Linien auf 100 m genau), aus der Nähe kommen jede Minute frische Zeiten und U-Bahn und Tram dazu. */
 async function nachladen() {
-  if (laeuft || document.hidden) return;
+  if (laeuft || ruht()) return;
   const fein = karte.getZoom() >= 10.5, jetzt = kasten(0), t = Date.now(), g = geladen, halten = karte.getZoom() < 8 ? 600000 : 60000;
   if (jetzt.west >= jetzt.ost || jetzt.sued >= jetzt.nord) return; // Blick liegt ganz außerhalb
   if (g && t - g.t < (fehler ? 15000 : halten) && g.fein >= fein && (fehler || (g.west <= jetzt.west && g.ost >= jetzt.ost && g.sued <= jetzt.sued && g.nord >= jetzt.nord))) return;
   laeuft = true; const k = kasten(0.35);
-  try { alle = flotte(await zuege(k, fein ? 11 : 8, t, t + halten + 60000), alle); fehler = ''; } catch (e) { fehler = e instanceof TypeError ? 'Kein Internet' : 'Züge laden gerade nicht'; console.warn('Züge nicht geladen', e); }
+  try { const stellen = fein ? 5 : 3; alle = flotte(await zuege(k, fein ? 11 : 8, t, t + halten + 60000, stellen), alle, stellen); fehler = ''; } catch (e) { fehler = e instanceof TypeError ? 'Kein Internet' : 'Züge laden gerade nicht'; console.warn('Züge nicht geladen', e); }
   geladen = { ...k, t: Date.now(), fein }; laeuft = false; if (treffer) treffer = finden($('such').value, [...alle.values()]); if (weit) weitFertig();
   const da = karte.listImages().filter((i) => i[2] === '{'), an = new Set(gruppen.map((g) => JSON.stringify({ teile: g.teile, mehr: g.mehr }))); if (da.length > 600) for (const i of da) if (!an.has(i.slice(2))) karte.removeImage(i); // Schilder sammeln sich sonst an
 }
@@ -116,7 +118,8 @@ function schildBei({ x, y }) {
 let zuletzt = 0, imBild = new Map(), dauer = 1000;
 function zeichnen(jetzt) {
   requestAnimationFrame(zeichnen);
-  if (document.hidden || jetzt - zuletzt < dauer || !karte.getSource('zuege')) return;
+  if (ruht() || jetzt - zuletzt < dauer || !karte.getSource('zuege')) return;
+  if (jetzt - zuletzt > 3000) nachladen(); // zurück aus der Ruhe
   zuletzt = jetzt; const t = Date.now(), b = kasten(0.1), nah = karte.getZoom() >= NAH - 0.3, punkte = [], umrisse = [], benannt = []; let offen = false; const neu = new Map();
   for (const z of alle.values()) {
     if ((treffer ? !treffer.has(z.id) : filter && (z.klasse === 'fern') !== (filter === 'fern')) && z.id !== gewaehlt?.id) continue;
@@ -124,7 +127,7 @@ function zeichnen(jetzt) {
     if (!q.str && performance.now() - jetzt > 24) { offen = true; continue; } // Entpacken auf mehrere Bilder verteilen, sonst ruckelt der Start
     if (entpacken(q).p.length < 2) continue;
     const o = ortBei(q, t); if (o.lon < b.west || o.lon > b.ost || o.lat < b.sued || o.lat > b.nord) continue;
-    neu.set(z.id, { z, q, o }); const wahl = z.id === gewaehlt?.id, p = { id: z.id, k: z.klasse, n: z.name, wahl, r: nah ? 0 : Math.round(richtung(q.str, meterBei(q, t))) }; punkte.push(punkt(o, p)); if (wahl || treffer || karte.getZoom() >= AB[z.klasse]) benannt.push({ id: z.id, k: z.klasse, n: z.name, o });
+    neu.set(z.id, { z, q, o }); const wahl = z.id === gewaehlt?.id, p = { id: z.id, k: z.klasse, n: z.name, wahl, r: nah ? 0 : Math.round(richtung(q.str, meterBei(q, t), q.stellen < 5 ? 750 : 60)) }; punkte.push(punkt(o, p)); if (wahl || treffer || karte.getZoom() >= AB[z.klasse]) benannt.push({ id: z.id, k: z.klasse, n: z.name, o });
     if (nah) umrisse.push(linie(umriss(q, t, (z.art ??= zugart(z.voll, z.mode, { linie: z.linie, q: q.von })).laenge), p));
   }
   if (gewaehlt?.plan && !neu.has(gewaehlt.id)) { const m = meterZurZeit(gewaehlt.plan, t), o = punktBei(gewaehlt.str, m); gewaehlt.o = o; punkte.push(punkt(o, { k: gewaehlt.klasse, n: gewaehlt.name, wahl: true, r: Math.round(richtung(gewaehlt.str, m)) })); benannt.push({ id: gewaehlt.id, k: gewaehlt.klasse, n: gewaehlt.name, o }); }

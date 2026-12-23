@@ -10,7 +10,7 @@
 <title>Dein Zug auf der Karte</title>
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://sgx.geodatenzentrum.de" crossorigin>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"./bib/three.module.min.js"}}</script>
 <link rel="stylesheet" href="grund.css">
 <style>
   /* Hell und dunkel folgen hier dem Licht über der Karte (welt.js), nicht dem Gerät */
@@ -77,7 +77,7 @@
   </div>
 </section>
 <button type="button" id="quellen" popovertarget="quelle">© GeoBasis-DE / BKG, OpenStreetMap</button>
-<div id="quelle" class="glas" popover>Karte © GeoBasis-DE / <a href="https://www.bkg.bund.de">BKG</a> 2026, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, Daten verändert.<br>Fahrten und Strecken: <a href="https://transitous.org/sources/">Transitous</a>, <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>.<br>Orte berechnet, ohne Gewähr.</div>
+<div id="quelle" class="glas" popover>Karte © GeoBasis-DE / <a target="_blank" href="https://www.bkg.bund.de">BKG</a> 2026, <a target="_blank" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, Daten verändert.<br>Fahrten und Strecken: <a target="_blank" href="https://transitous.org/sources/">Transitous</a>, <a target="_blank" href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>.<br>Orte berechnet, ohne Gewähr.<br><a target="_blank" href="bib/lizenzen.txt">Lizenzen der Bibliotheken</a></div>
 <script type="module" src="welt.js"></script>
 </body>
 </html>

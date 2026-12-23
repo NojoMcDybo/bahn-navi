@@ -31,14 +31,15 @@ export async function hole(pfad, parameter) {
 
 export const iso = (t) => new Date(t).toISOString().slice(0, 19) + 'Z';
 
-/** Im Berufsverkehr sind es dem Server für ganz Deutschland zu viele Züge (422), dann kommt der Ausschnitt in Hälften. Züge auf der Grenze stehen doppelt in der Antwort. */
-export async function zuege(box, zoom, von, bis, teilen = 3) {
+/** Im Berufsverkehr sind es dem Server für ganz Deutschland zu viele Züge (422), dann kommt der Ausschnitt in Hälften. Züge auf der Grenze stehen doppelt in der Antwort.
+ *  `stellen`: Nachkommastellen der Linien, 5 ist ein Meter, 3 sind rund 100 m und für ganz Deutschland ein Sechstel der Daten. */
+export async function zuege(box, zoom, von, bis, stellen = 5, teilen = 3) {
   try {
-    return await hole('v6/map/trips', { zoom, min: `${box.sued},${box.west}`, max: `${box.nord},${box.ost}`, startTime: iso(von), endTime: iso(bis), precision: 5 });
+    return await hole('v6/map/trips', { zoom, min: `${box.sued},${box.west}`, max: `${box.nord},${box.ost}`, startTime: iso(von), endTime: iso(bis), precision: stellen });
   } catch (e) {
     if (e.status !== 422 || !teilen) throw e;
     const m = (box.sued + box.nord) / 2, l = (box.west + box.ost) / 2, hoch = box.nord - box.sued > (box.ost - box.west) * 0.6;
-    return (await Promise.all((hoch ? [{ ...box, nord: m }, { ...box, sued: m }] : [{ ...box, ost: l }, { ...box, west: l }]).map((b) => zuege(b, zoom, von, bis, teilen - 1)))).flat();
+    return (await Promise.all((hoch ? [{ ...box, nord: m }, { ...box, sued: m }] : [{ ...box, ost: l }, { ...box, west: l }]).map((b) => zuege(b, zoom, von, bis, stellen, teilen - 1)))).flat();
   }
 }
 export const fahrtHolen = (tripId) => hole('v6/trip', { tripId });

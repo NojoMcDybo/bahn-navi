@@ -6,7 +6,7 @@
 <link rel="icon" href="icon-192.png">
 <title>Alle Züge von oben</title>
 <link rel="preconnect" href="https://sgx.geodatenzentrum.de" crossorigin>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<link rel="stylesheet" href="bib/maplibre-gl.css">
 <link rel="stylesheet" href="grund.css">
 <style>
   html, body { height: 100%; overflow: hidden; } #bild { position: absolute; inset: 0; background: var(--grund); }
@@ -51,8 +51,8 @@
   </section>
 </div>
 <button type="button" id="quellen" popovertarget="quelle">© GeoBasis-DE / BKG, OpenStreetMap</button>
-<div id="quelle" class="glas" popover>Karte © GeoBasis-DE / <a href="https://www.bkg.bund.de">BKG</a> 2026, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, Daten verändert.<br>Fahrten und Strecken: <a href="https://transitous.org/sources/">Transitous</a>, <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>.<br>Orte berechnet, ohne Gewähr.</div>
-<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
+<div id="quelle" class="glas" popover>Karte © GeoBasis-DE / <a target="_blank" href="https://www.bkg.bund.de">BKG</a> 2026, <a target="_blank" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, Daten verändert.<br>Fahrten und Strecken: <a target="_blank" href="https://transitous.org/sources/">Transitous</a>, <a target="_blank" href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>.<br>Orte berechnet, ohne Gewähr.<br><a target="_blank" href="bib/lizenzen.txt">Lizenzen der Bibliotheken</a></div>
+<script src="bib/maplibre-gl.js"></script>
 <script type="module" src="karte.js"></script>
 </body>
 </html>
