@@ -17,6 +17,9 @@ export async function kachelHolen(k, geduld = [4000, 20000]) {
     } catch (e) { if (e.name !== 'TimeoutError' || i === geduld.length - 1) throw e; }
   }
 }
+/** Was eine Fläche der Karte für die Zeichnung ist. Wald heißt je nach Land „Wald“, „Gehölz“, „Laubholz“, „Nadelholz“ oder „Baumbestand, …“. */
+export const flaechenArt = (k) => (/holz|hölz|wald/i.test(k) ? 'wald' : /grün|fried|sport|freizeit|garten|obst|^park$/i.test(k) ? 'park' : /Wohn|^Siedlungs/.test(k) ? 'wohn' : /Industrie/.test(k) ? 'gewerbe' : /Platz|Fußg|Bahnhof/.test(k) ? 'platz' : null);
+export const nadelAnteil = (k) => (/^(Baumbestand, )?Nadelholz/.test(k) ? 0.95 : /^(Baumbestand, )?Laubholz/.test(k) ? 0.05 : 0.55);
 /** Kacheln der Stufe 14 im Umkreis von `r` Metern um die Punkte. */
 export function kachelnUm(punkte, r = 1300) {
   const n = 2 ** 14, aus = new Set();

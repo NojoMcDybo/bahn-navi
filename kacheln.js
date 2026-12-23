@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from './bib/BufferGeometryUtils.js';
 import { VectorTile } from './bib/vector-tile.js';
 import { einzeln } from './gleise.js';
-import { kachelHolen } from './vorrat.js';
+import { kachelHolen, flaechenArt, nadelAnteil } from './vorrat.js';
 import Pbf from './bib/pbf.js';
 
 export const FARBEN = {
@@ -37,7 +37,7 @@ async function roh(k) {
 const STRASSEN = { 14: [[/Autobahn|Bundes/i, 24], [/Landes|Kreis/, 19], [/./, 13]], 12: [[/autobahn/i, 18], [/Bundes/, 14], [/Landes|Kreis/, 10], [/Gemeinde/, 6]], 10: [[/autobahn/i, 15], [/Bundes/, 10], [/Landes/, 6]], 8: [[/autobahn/i, 11], [/Bundes/, 6]], 6: [[/autobahn/i, 7]] };
 const ORTAB = { 12: 400, 10: 4000, 8: 30000, 6: 150000 }; // ab so vielen Einwohnern bekommt ein Ort Namen und Häuser
 async function lesen(z, x, y, S) {
-  const d = { flaechen: [], wasser: [], strassen: [], gleise: [], tunnel: [], haeuser: [], orte: [], land: null };
+  const d = { flaechen: [], wasser: [], strassen: [], gleise: [], tunnel: [], haeuser: [], reihen: [], orte: [], land: null };
   const q = QUELLE[z] ?? z, n = 2 ** (z - q), v = await merken(rohe, `${q}/${Math.floor(x / n)}/${Math.floor(y / n)}`, 12, () => roh(`${q}/${Math.floor(x / n)}/${Math.floor(y / n)}`));
   if (!v) return d;
   const dx = (x % n) * S, dy = (y % n) * S;
@@ -71,6 +71,7 @@ async function lesen(z, x, y, S) {
   });
   const hier = ([a, b]) => a >= 0 && b >= 0 && a < S && b < S; // am Rand gehört alles nur einer Kachel
   if (z < 14) { alle('Name_Punkt', (p, ls) => { if (p.klasse === 'Ort' && p.einwohnerzahl >= ORTAB[z] && hier(ls[0][0])) d.orte.push({ name: p.name, zahl: p.einwohnerzahl, q: ls[0][0] }); }); return d; }
+  alle('Vegetationslinie', (p, ls) => { if (/^Baumreihe/.test(p.klasse ?? '')) for (const l of ls) d.reihen.push(...geteilt(l).filter(hier)); });
   alle('Gebaeudeflaeche', (p, ringe) => {
     if (/Unter/.test(p.lage ?? '')) return;
     for (const r of ringe) {
@@ -81,7 +82,6 @@ async function lesen(z, x, y, S) {
   });
   return d;
 }
-const flaechenArt = (k) => (/Gehölz|Wald/.test(k) ? 'wald' : /Grün|Fried|Sport|Freizeit|Garten/.test(k) ? 'park' : /Wohn|^Siedlungs/.test(k) ? 'wohn' : /Industrie/.test(k) ? 'gewerbe' : /Platz|Fußg|Bahnhof/.test(k) ? 'platz' : null);
 
 // ---------- Hilfen ----------
 const wuerfel = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -236,14 +236,15 @@ const LAUB = ballen([[0, 0.1, 0, 0.78], [0.42, -0.22, 0.16, 0.56], [-0.36, -0.3,
 const NADEL = mergeGeometries([[-0.55, 0.78, 0.95], [0.1, 0.6, 0.9], [0.72, 0.4, 0.85]].map(([y, r, h]) => new THREE.ConeGeometry(r, h, 9).translate(0, y, 0)));
 const OBEN = new THREE.Vector3(0, 1, 0);
 function baeume(d, S, gleise, z, weit, L, ernst, stoff, tiefe) {
-  const orte = [], farben = L.baum ?? BAUM;
-  for (const { art, ringe } of d.flaechen) {
+  const orte = [], farben = L.baum ?? BAUM; // im Wald stehen die Bäume nur am Gleis dicht, das spart dem Handy viel Arbeit
+  for (const { art, ringe, klasse } of d.flaechen) {
     const dicht = art === 'park' || art === 'wald' ? (weit ? 1600 : art === 'wald' ? 330 : 650) : art === 'wohn' && !weit ? 2400 : 0;
     if (!dicht) continue;
     const xs = ringe[0].map((q) => q[0]), ys = ringe[0].map((q) => q[1]), x0 = Math.max(0, Math.min(...xs)), x1 = Math.min(S, Math.max(...xs)), y0 = Math.max(0, Math.min(...ys)), y1 = Math.min(S, Math.max(...ys));
     if (x1 <= x0 || y1 <= y0) continue;
-    for (let i = Math.min(2500, ((x1 - x0) * (y1 - y0)) / dicht); i > 0; i--) { const q = [x0 + z() * (x1 - x0), y0 + z() * (y1 - y0)]; if (innen(q, ringe[0])) { q.nadel = ernst && art === 'wald' && z() < 0.55; orte.push(q); } }
+    for (let i = Math.min(2500, ((x1 - x0) * (y1 - y0)) / dicht); i > 0; i--) { const q = [x0 + z() * (x1 - x0), y0 + z() * (y1 - y0)]; if (innen(q, ringe[0]) && (art !== 'wald' || weit || z() < 0.3 || anLinie(q, gleise, 220))) { q.nadel = ernst && art === 'wald' && z() < nadelAnteil(klasse); orte.push(q); } }
   }
+  for (const q of d.reihen) if (!anLinie(q, gleise, 30)) orte.push([q[0], q[1]]); // eine Reihe direkt am Gleis würde den Zug verdecken
   const seen = d.flaechen.filter((f) => f.art === 'wasser');
   const frei = orte.filter((q) => !anLinie(q, gleise, weit ? 48 : 13) && !seen.some((f) => innen(q, f.ringe[0])) && !anLinie(q, d.wasser, 8) && !d.strassen.some((s) => anLinie(q, [s.l], s.b / 2 + 2)) && !d.haeuser.some((h) => Math.abs(h.mitte[0] - q[0]) < 60 && Math.abs(h.mitte[1] - q[1]) < 60 && innen(q, h.ring)));
   const laub = frei.filter((q) => !q.nadel), nadel = frei.filter((q) => q.nadel), krone = new THREE.InstancedMesh(ernst ? LAUB : KRONE, stoff, laub.length), spitz = nadel.length && new THREE.InstancedMesh(NADEL, stoff, nadel.length), stamm = new THREE.InstancedMesh(STAMM, stoff, frei.length), m = new THREE.Matrix4(), q0 = new THREE.Quaternion(), o = weit ? 1.1 : 0.75;

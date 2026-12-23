@@ -25,7 +25,7 @@ function stil(nacht) {
     },
     layers: [
       { id: 'fremd', type: 'background', paint: { 'background-color': F.fremd } }, flaeche('land', 'Hintergrund', null, F.land),
-      flaeche('ort', 'Siedlungsflaeche', null, F.ort, 6), flaeche('wald', 'Vegetationsflaeche', ['Wald', 'Gehölz'], F.wald, 7), flaeche('wasser', 'Gewaesserflaeche', null, F.wasser),
+      flaeche('ort', 'Siedlungsflaeche', null, F.ort, 6), flaeche('wald', 'Vegetationsflaeche', WALD, F.wald, 7), flaeche('wasser', 'Gewaesserflaeche', null, F.wasser),
       { id: 'grenze', type: 'line', source: 'de', 'source-layer': 'Grenze_Linie', filter: ['in', ['get', 'klasse'], ['literal', ['Grenze des Bundeslandes', 'Grenze der Bundesrepublik Deutschland']]], paint: { 'line-color': F.grenze, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 9, 1.2] } },
       { id: 'gleis', type: 'line', source: 'de', 'source-layer': 'Verkehrslinie', minzoom: 10, filter: ['in', ['get', 'klasse'], ['literal', ['Eisenbahn', 'Personenverkehr', 'S-Bahn', 'Stadtbahn', 'U-Bahn', 'Straßenbahn']]], paint: { 'line-color': F.gleis, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 11, 1, 15, 2.2] } },
       netz('nah', nacht ? '#8a8a94' : '#77777f', 1), { ...netz('stadt', nacht ? '#8a8a94' : '#77777f', 0.7), source: 'de', 'source-layer': 'Verkehrslinie', minzoom: 10, filter: ['in', ['get', 'klasse'], ['literal', ['Stadtbahn', 'U-Bahn', 'Straßenbahn', 'Schwebebahn']]] }, netz('fern', nacht ? '#e0404c' : '#e2505a', 1.5),
@@ -73,6 +73,7 @@ function schild(id) {
 // ---------- Züge laden ----------
 let alle = new Map(), geladen = null, laeuft = false, filter = '', gewaehlt = null, fehler = '', treffer = null, weit = false;
 const kasten = (rand) => { const b = karte.getBounds(), w = (b.getEast() - b.getWest()) * rand, h = (b.getNorth() - b.getSouth()) * rand; return { west: Math.max(5.5, b.getWest() - w), ost: Math.min(15.5, b.getEast() + w), sued: Math.max(47, b.getSouth() - h), nord: Math.min(55.2, b.getNorth() + h) }; };
+const WALD = ['Wald', 'Gehölz', 'Bewuchs, Gehölz', 'Laubholz', 'Nadelholz', 'Laub- und Nadelholz', 'Baumbestand, Laubholz', 'Baumbestand, Nadelholz', 'Baumbestand, Laub- und Nadelholz'];
 /** Auf einem anderen Reiter oder im Hintergrund lädt und zeichnet die Karte nichts. */
 const ruht = () => document.hidden || window.frameElement?.offsetParent === null;
 /** Von weitem reicht alle zehn Minuten eine Abfrage für das ganze Bild (gepackt rund 1 MB, Linien auf 100 m genau), aus der Nähe kommen jede Minute frische Zeiten und U-Bahn und Tram dazu. */

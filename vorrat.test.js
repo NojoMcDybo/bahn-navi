@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { BIBLIOTHEK, kachelHolen, kachelnUm } from './vorrat.js';
+import { BIBLIOTHEK, flaechenArt, kachelHolen, kachelnUm, nadelAnteil } from './vorrat.js';
 
 const haengt = (u, { signal }) => new Promise((_, nein) => signal.addEventListener('abort', () => nein(signal.reason)));
 test('eine hängende Kachel wird einmal neu angefragt', async (k) => {
@@ -23,4 +23,11 @@ test('Karte und 3D laden Bibliotheken nur aus bib/, und genau die von 3D werden 
   const seiten = ['karte.html', 'karte.js', 'welt.html', 'welt.js', 'kacheln.js', 'zuege3d.js'].map(lies).join('\n'); assert.ok(!/jsdelivr|unpkg|three\/addons/.test(seiten));
   const da = new Set(readdirSync(new URL('bib/', import.meta.url))), noetig = new Set(['welt.html', 'welt.js', 'kacheln.js', 'zuege3d.js'].flatMap((f) => laedt(lies(f)))); for (const f of noetig) if (da.has(f)) for (const g of laedt(lies(`bib/${f}`))) noetig.add(g);
   assert.deepEqual(BIBLIOTHEK.map((x) => x.slice(4)).sort(), [...noetig].filter((f) => da.has(f)).sort());
+});
+test('jede Bezeichnung für Wald bekommt Bäume, Äcker und Plätze nicht', () => {
+  for (const k of ['Wald', 'Gehölz', 'Bewuchs, Gehölz', 'Laubholz', 'Nadelholz', 'Laub- und Nadelholz', 'Baumbestand, Laubholz', 'Baumbestand, Nadelholz']) assert.equal(flaechenArt(k), 'wald', k);
+  for (const k of ['Grünland', 'Grünanlage', 'Park', 'Friedhof', 'Kleingarten', 'Streuobstwiese', 'Obst- und Nussplantage']) assert.equal(flaechenArt(k), 'park', k);
+  for (const k of ['Vegetationslose Fläche', 'Heide', 'Forstwirtschaftliche Betriebsfläche', '']) assert.equal(flaechenArt(k), null, k);
+  assert.equal(flaechenArt('Parkplatz'), null); assert.equal(flaechenArt('Wohnbaufläche'), 'wohn'); assert.equal(flaechenArt('Platz'), 'platz');
+  assert.ok(nadelAnteil('Nadelholz') > 0.9 && nadelAnteil('Baumbestand, Laubholz') < 0.1 && nadelAnteil('Laub- und Nadelholz') === 0.55);
 });
