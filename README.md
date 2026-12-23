@@ -1,6 +1,6 @@
 # Bahn-Navi (Prototyp)
 
-Privates, nicht kommerzielles Projekt. Code unter MIT-Lizenz, Kontakt über die Issues dieses Repositorys.
+Privates, nicht kommerzielles Projekt. © 2026 NojoMcDybo. Code unter der [GNU GPL, nur Version 3](LICENSE) (GPL-3.0-only); Stände bis einschließlich `69a0aca` stehen unter MIT. Kontakt über die Issues dieses Repositorys.
 
 Seiten ohne Build-Schritt, Farben und Bausteine gemeinsam in `grund.css`:
 
@@ -20,8 +20,8 @@ Start: `python -m http.server 5178 --bind 127.0.0.1`, dann http://localhost:5178
 
 - Fahrten: [Transitous](https://transitous.org/sources/), nur für offene, nicht kommerzielle Projekte. Ab 720 Routenabfragen am Tag vorher absprechen.
 - Karte in `karte.html` und `welt.html`: basemap.de Vektorkacheln, © GeoBasis-DE / BKG, CC BY 4.0. Quellenangabe mit "Daten verändert" muss sichtbar bleiben. Gibt es nur für Deutschland.
-- Streckennetz in `routen.js`: abgeleitet aus Transitous und damit aus OpenStreetMap, © OpenStreetMap-Mitwirkende, [ODbL](https://opendatacommons.org/licenses/odbl/). Diese Datei steht unter ODbL, nicht unter MIT.
+- Streckennetz in `routen.js`: abgeleitet aus Transitous und damit aus OpenStreetMap, © OpenStreetMap-Mitwirkende, [ODbL](https://opendatacommons.org/licenses/odbl/). Diese Datei steht unter ODbL, nicht unter der GPL.
 - Bibliotheken liegen in `bib/` und werden mit ausgeliefert, Lizenztexte in `bib/lizenzen.txt`: [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) 5.24.2 (BSD 3-Clause) für `karte.html`; three.js 0.188.0 (MIT), vector-tile-js 2.0.4 (BSD 3-Clause), point-geometry 1.1.0 (ISC) und pbf 4.0.1 (BSD 3-Clause) für 3D. `node werkzeug/bibliotheken.mjs` holt sie neu. Der Kartenstil in `karte.js` ist selbst geschrieben.
-- Baureihen in `zugarten.js`: Die Linientabellen stammen aus den Wikipedia-Artikeln [Liste der Intercity-Express-Linien](https://de.wikipedia.org/wiki/Liste_der_Intercity-Express-Linien), [Liste der Intercity-Linien](https://de.wikipedia.org/wiki/Liste_der_Intercity-Linien_(Deutschland)) und [Liste der SPNV-Linien in Nordrhein-Westfalen](https://de.wikipedia.org/wiki/Liste_der_SPNV-Linien_in_Nordrhein-Westfalen), gekürzt, Stand 23.12.2026. Dieser Teil steht unter CC BY-SA 4.0, nicht unter MIT. Eine echte Wagenreihung je Fahrt ist nicht dabei, die App nennt deshalb immer nur das Übliche.
+- Baureihen in `zugarten.js`: Die Linientabellen stammen aus den Wikipedia-Artikeln [Liste der Intercity-Express-Linien](https://de.wikipedia.org/wiki/Liste_der_Intercity-Express-Linien), [Liste der Intercity-Linien](https://de.wikipedia.org/wiki/Liste_der_Intercity-Linien_(Deutschland)) und [Liste der SPNV-Linien in Nordrhein-Westfalen](https://de.wikipedia.org/wiki/Liste_der_SPNV-Linien_in_Nordrhein-Westfalen), gekürzt, Stand 23.12.2026. Dieser Teil steht unter CC BY-SA 4.0, nicht unter der GPL. Eine echte Wagenreihung je Fahrt ist nicht dabei, die App nennt deshalb immer nur das Übliche.
 - 3D-Gebäude in `strecke.html` (BKG): Testphase, Quellenangabe muss sichtbar bleiben, Daten nicht speichern.
 - Luftbilder in `strecke.html` gibt es bisher nur für NRW, sonst erscheint die Karte von basemap.de.
