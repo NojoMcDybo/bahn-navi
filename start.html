@@ -25,12 +25,13 @@
           <button type="button" id="tausch" class="rund" aria-label="Start und Ziel tauschen"><svg viewBox="0 0 24 24"><path d="M8 5v14M8 5L4.500 8.500M8 5l3.500 3.500M16 19V5M16 19l-3.500-3.500M16 19l3.500-3.500"/></svg></button>
         </div>
         <button type="button" class="blatt zeile" id="zeitknopf"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/></svg><span></span><svg class="pfeil" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-        <button class="haupt" id="drucken">Fahrkarte drucken</button>
+        <button class="haupt" id="drucken">Fahrplan drucken</button>
         <p class="meldung" role="alert" hidden></p>
         <div id="zuletzt"></div>
         <p class="klein">Fahrplan und Echtzeit: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous und Quellen</a>, <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>. Ohne Gewähr.</p>
       </form>
       <div id="ausgabe" hidden><div id="schacht"></div></div>
+      <div id="rad" role="group" aria-label="Abfahrten" hidden></div>
       <div id="taten" hidden></div>
       <span id="schlitz"></span>
     </div>

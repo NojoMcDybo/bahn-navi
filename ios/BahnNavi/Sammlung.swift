@@ -25,7 +25,7 @@ struct SammlungSeite: View {
                 }
             }
             .background(Color.grund)
-            .overlay { if lager.sammlung.isEmpty { ContentUnavailableView("Noch keine Fahrkarten", systemImage: "ticket", description: Text("Druck eine Fahrkarte und tipp auf „Sammeln“, dann liegt sie hier.")) } }
+            .overlay { if lager.sammlung.isEmpty { ContentUnavailableView("Noch keine Fahrpläne", systemImage: "ticket", description: Text("Druck einen Fahrplan und tipp auf „Sammeln“, dann liegt er hier.")) } }
             .navigationTitle("Sammlung").navigationDestination(for: Karte.self) { AlteKarte(karte: $0) }
         }
     }
@@ -64,6 +64,6 @@ struct AlteKarte: View {
         }
         .background(Color.grund).navigationTitle(tagText(karte.ab)).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem { Button("Löschen", systemImage: "trash") { fragen = true } } }
-        .confirmationDialog("Diese Fahrkarte aus der Sammlung löschen?", isPresented: $fragen, titleVisibility: .visible) { Button("Löschen", role: .destructive) { if lager.loeschen(karte) { zu() } } }
+        .confirmationDialog("Diesen Fahrplan aus der Sammlung löschen?", isPresented: $fragen, titleVisibility: .visible) { Button("Löschen", role: .destructive) { if lager.loeschen(karte) { zu() } } }
     }
 }

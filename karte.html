@@ -12,7 +12,7 @@
   html, body { height: 100%; overflow: hidden; } #bild { position: absolute; inset: 0; background: var(--grund); }
   #kopf { position: absolute; z-index: 2; left: 16px; right: 16px; top: calc(var(--oben) + 8px); max-width: 420px; display: grid; gap: 8px; pointer-events: none; } #kopf > * { pointer-events: auto; }
   #lage { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 20px; min-height: 56px; } #lage b { font-size: 20px; font-weight: 600; } #lage small { font-size: 13px; color: #b9b9be; text-align: right; }
-  #filter { border-radius: 24px; padding: 3px; } #filter button { min-height: 44px; border-radius: 21px; } #filter [aria-pressed=true] { background: var(--chip); color: var(--chiptext); }
+  #filter { border-radius: 24px; padding: 3px; } #filter { grid-auto-columns: auto; } #filter button { min-height: 44px; border-radius: 21px; padding: 0 10px; white-space: nowrap; } #filter i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; background: #d70015; margin-right: 6px; vertical-align: middle; } #filter [value=nah] i { background: currentColor; } #filter [aria-pressed=true] { background: var(--chip); color: var(--chiptext); }
   #unten { position: absolute; z-index: 2; left: 16px; right: 16px; bottom: calc(var(--unten) + var(--fuss, 0px) + 40px); max-width: 420px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: end; pointer-events: none; } #unten > * { pointer-events: auto; }
   #springen { display: grid; gap: 8px; } #springen button { width: 48px; height: 48px; }
   #zug { width: 100%; padding: 14px 16px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; animation: hoch .45s var(--weich); } @keyframes hoch { from { translate: 0 60px; opacity: 0; } }
@@ -26,7 +26,7 @@
 <div id="bild" role="application" aria-label="Karte mit allen Zügen, die gerade fahren"></div>
 <div id="kopf">
   <div class="tafel" id="lage" role="status"><b>Suche Züge …</b><small></small></div>
-  <div class="wahl glas" id="filter" role="group" aria-label="Welche Züge"><button type="button" value="" aria-pressed="true">Alle</button><button type="button" value="fern" aria-pressed="false">Fern</button><button type="button" value="regio" aria-pressed="false">Regio</button><button type="button" value="stadt" aria-pressed="false">Stadt</button></div>
+  <div class="wahl glas" id="filter" role="group" aria-label="Welche Züge"><button type="button" value="" aria-pressed="true">Alle</button><button type="button" value="fern" aria-pressed="false"><i></i>Schnellzüge</button><button type="button" value="nah" aria-pressed="false"><i></i>Deutschlandticket</button></div>
 </div>
 <div id="unten">
   <div id="springen">

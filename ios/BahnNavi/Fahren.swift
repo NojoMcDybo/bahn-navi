@@ -40,6 +40,8 @@ struct Fahren: View {
         let leiste: CGFloat = 60
         /// Karte und Knöpfe passen so unter den Zug, ohne dass man scrollen muss
         var karte: CGFloat { min(g.width - 104, 289) }
+        /// Links die Karte, rechts daneben das Rad mit den Abfahrten
+        var rand: CGFloat { max(16, (g.width - karte - 88) / 2) }
     }
 
     var body: some View {
@@ -160,7 +162,7 @@ struct Fahren: View {
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }.padding(.horizontal, 20).frame(minHeight: 52).contentShape(.rect)
                 }.blattKarte()
-                Button { Task { await lager.suchen() } } label: { if lager.laedt { ProgressView().tint(.white).accessibilityLabel("Sucht") } else { Text("Fahrkarte drucken") } }
+                Button { Task { await lager.suchen() } } label: { if lager.laedt { ProgressView().tint(.white).accessibilityLabel("Sucht") } else { Text("Fahrplan drucken") } }
                     .buttonStyle(Hauptknopf()).disabled(lager.laedt)
                 if let t = lager.meldung { Text(t).font(.subheadline).foregroundStyle(Color.rotText).multilineTextAlignment(.center) }
                 ForEach(Kern.stapel(lager.sammlung).prefix(2), id: \.karte.id) { s in
@@ -196,29 +198,17 @@ struct Fahren: View {
             Fahrkarte(karte: k, breite: m.karte, gefaltet: faltet)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hoehe = $0 }
                 .opacity(gedruckt > 0 ? 1 : 0).offset(y: -(1 - gedruckt) * max(hoehe, 300))
-                .scaleEffect(fliegt ? 0.3 : 1).offset(x: fliegt ? m.g.width * 0.28 : 0, y: fliegt ? m.g.height * 0.55 : 0).opacity(fliegt ? 0 : 1)
-                .frame(maxWidth: .infinity).padding(.bottom, 24)
+                .scaleEffect(fliegt ? 0.3 : 1).offset(x: fliegt ? m.g.width * 0.78 - m.rand - m.karte / 2 : 0, y: fliegt ? m.g.height * 0.55 : 0).opacity(fliegt ? 0 : 1)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, m.rand).padding(.bottom, 24)
         }
         .scrollDisabled(!fertig).scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom, spacing: 0) { taten(k, m).padding(.top, 24).padding(.bottom, m.unten + 8).background { LinearGradient(stops: [.init(color: .grund.opacity(0), location: 0), .init(color: .grund, location: 0.25)], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }.opacity(fertig ? 1 : 0).allowsHitTesting(fertig) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { taten(lager.karte ?? k).padding(.top, 24).padding(.bottom, m.unten + 8).background { LinearGradient(stops: [.init(color: .grund.opacity(0), location: 0), .init(color: .grund, location: 0.25)], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }.opacity(faltet ? 0 : 1).allowsHitTesting(!faltet) } // bleibt auch stehen, während eine andere Abfahrt gedruckt wird
+        .overlay(alignment: .topTrailing) { Abfahrtsrad(start: k.id).padding(.top, 12).padding(.trailing, max(4, m.rand - 12)).opacity(faltet ? 0 : 1).allowsHitTesting(!faltet) }
         .padding(.top, 14)
     }
-    private func taten(_ k: Karte, _ m: Mass) -> some View {
+    private func taten(_ k: Karte) -> some View {
         let da = lager.sammlung.contains { $0.id == k.id }
         return VStack(spacing: 8) {
-            if lager.karten.count > 1 || lager.weiter != nil {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(lager.karten) { x in
-                            Button { lager.zeigen(x) } label: {
-                                HStack(spacing: 4) { Text(uhr(x.ab)).fontWeight(.semibold); if x.spaetAb > 0 { Text("+\(x.spaetAb)").foregroundStyle(x.id == k.id ? .white : Color.rotText) }; Text(dauer(minuten(x.an, x.ab))).opacity(0.75) }
-                                    .foregroundStyle(x.id == k.id ? .white : .primary).padding(.horizontal, 14).frame(height: 44).background(x.id == k.id ? Color.black : Color.blatt, in: .capsule)
-                            }.accessibilityLabel("Abfahrt \(uhr(x.ab)), \(dauer(minuten(x.an, x.ab))), \(x.umstiege) Umstiege").accessibilityAddTraits(x.id == k.id ? .isSelected : [])
-                        }
-                        if let w = lager.weiter { Button { Task { await lager.suchen(seite: w) } } label: { Text(lager.laedt ? "Sucht …" : "Später").padding(.horizontal, 14).frame(height: 44).background(Color.blatt, in: .capsule) }.disabled(lager.laedt) }
-                    }.font(.subheadline).monospacedDigit().buttonStyle(.plain).padding(.horizontal, 16)
-                }.scrollIndicators(.hidden)
-            }
             HStack(spacing: 12) {
                 Button { lager.schliessen() } label: { Image(systemName: "xmark").fontWeight(.semibold).frame(width: 50, height: 50).contentShape(.circle) }.buttonStyle(.plain).glas(.circle).accessibilityLabel("Neue Suche")
                 Button(da ? "Liegt bereit" : "Sammeln") { Task { await sammeln(k) } }.buttonStyle(Hauptknopf()).disabled(da).opacity(da ? 0.5 : 1)
@@ -243,11 +233,13 @@ struct Fahren: View {
             return await lager.zugWaehlen()
         }
         faltet = false; fliegt = false
+        let neu = gezeigt == nil
         withAnimation(weich) { gezeigt = k }
+        if lager.karten.suffix(2).contains(where: { $0.id == k.id }) { Task { await lager.spaeter() } }
         if ruhig { gedruckt = 1; fertig = true; return }
         do {
-            try await Task.sleep(for: .seconds(0.45))
-            for i in 1...28 { gedruckt = Double(i) / 28; try await Task.sleep(for: .milliseconds(55)) }
+            try await Task.sleep(for: .seconds(neu ? 0.45 : 0.06))
+            for i in 1...28 where !faltet { gedruckt = Double(i) / 28; try await Task.sleep(for: .milliseconds(55)) }
         } catch { return } // eine andere Karte ist dran
         withAnimation(.easeOut(duration: 0.25)) { fertig = true }
     }
@@ -256,7 +248,7 @@ struct Fahren: View {
         gesammelt += 1
         withAnimation(.easeOut(duration: 0.2)) { fertig = false }
         if !ruhig {
-            withAnimation(.easeIn(duration: 0.35)) { faltet = true }
+            withAnimation(.easeIn(duration: 0.35)) { faltet = true; gedruckt = 1 }
             try? await Task.sleep(for: .seconds(0.35))
             withAnimation(.easeIn(duration: 0.45)) { fliegt = true }
             try? await Task.sleep(for: .seconds(0.45))
@@ -318,5 +310,55 @@ struct Fahren: View {
             welt = nil
             withAnimation(ruhig ? nil : .smooth(duration: 0.7)) { stufe = .zu }
         }
+    }
+}
+
+/// Rad mit den Abfahrten: Was in der Mitte stehen bleibt, wird gedruckt. Am unteren Ende kommen spätere von selbst dazu.
+private struct Abfahrtsrad: View {
+    @Environment(Lager.self) private var lager
+    @Environment(\.accessibilityReduceMotion) private var ruhig
+    @State private var mitte: String?
+    private static let stufe: CGFloat = 56, hoch: CGFloat = 280
+
+    init(start: String) { _mitte = State(initialValue: start) }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) { ForEach(lager.karten) { zeile($0) } }.scrollTargetLayout()
+            if lager.laedtMehr { ProgressView().frame(height: Self.stufe) }
+        }
+        .contentMargins(.vertical, (Self.hoch - Self.stufe) / 2, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned).scrollPosition(id: $mitte, anchor: .center).scrollIndicators(.hidden)
+        .onScrollPhaseChange { _, phase in
+            if phase == .idle, let k = lager.karten.first(where: { $0.id == mitte }), lager.karte != nil, lager.karte?.id != k.id { lager.zeigen(k) }
+        }
+        .onChange(of: lager.karte?.id) { _, neu in if let neu, neu != mitte { mitte = neu } }
+        .coordinateSpace(.named("rad"))
+        .frame(width: 84, height: Self.hoch)
+        .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.28), .init(color: .black, location: 0.72), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+        .sensoryFeedback(.selection, trigger: mitte)
+        .dynamicTypeSize(...DynamicTypeSize.large)
+        .accessibilityElement(children: .contain).accessibilityLabel("Abfahrten")
+    }
+    private func zeile(_ x: Karte) -> some View {
+        let an = x.id == mitte, still = ruhig, stufe = Self.stufe, halb = Self.hoch / 2
+        return Button { withAnimation(ruhig ? nil : .smooth(duration: 0.3)) { mitte = x.id }; if lager.karte?.id != x.id { lager.zeigen(x) } } label: {
+            VStack(spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(uhr(x.ab)).font(.system(size: 19, weight: .semibold))
+                    if x.spaetAb > 0 { Text("+\(x.spaetAb)").font(.system(size: 12, weight: .semibold)).foregroundStyle(an ? Color(uiColor: .systemBackground) : .rotText) }
+                }
+                Text(dauer(minuten(x.an, x.ab))).font(.system(size: 12))
+            }
+            .lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()
+            .foregroundStyle(an ? Color(uiColor: .systemBackground) : .primary)
+            .frame(width: 76, height: stufe).background(an ? Color.primary : .clear, in: .rect(cornerRadius: 20)).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .visualEffect { inhalt, g in
+            let d = still ? 0 : max(-3, min(3, (g.frame(in: .named("rad")).midY - halb) / stufe))
+            return inhalt.rotation3DEffect(.degrees(-d * 24), axis: (1, 0, 0), perspective: 0.3).scaleEffect(1 - abs(d) * 0.06).opacity(1 - max(0, abs(d) - 0.5) * 0.3)
+        }
+        .accessibilityLabel("Abfahrt \(uhr(x.ab))\(x.spaetAb > 0 ? ", \(x.spaetAb) Minuten verspätet" : ""), \(dauer(minuten(x.an, x.ab))), \(x.umstiege) Umstiege").accessibilityAddTraits(an ? .isSelected : [])
     }
 }

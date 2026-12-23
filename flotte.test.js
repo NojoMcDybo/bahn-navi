@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { flotte, teilBei, ortBei, umriss, nahe } from './flotte.js';
+import { strecke } from './kern.js';
+import { flotte, teilBei, ortBei, richtung, umriss, nahe } from './flotte.js';
 
 const T = Date.parse('2026-12-23T17:00:00Z'), z = (m) => new Date(T + m * 60000).toISOString();
 const kodiert = (punkte) => { let a = 0, b = 0; const w = (v) => { let x = v < 0 ? -v * 2 - 1 : v * 2, s = ''; while (x >= 32) { s += String.fromCharCode((x % 32) + 32 + 63); x = Math.floor(x / 32); } return s + String.fromCharCode(x + 63); }; return punkte.map(([p, q]) => { const x = Math.round(p * 1e5), y = Math.round(q * 1e5), s = w(x - a) + w(y - b); a = x; b = y; return s; }).join(''); };
@@ -25,4 +26,10 @@ test('Ausschnitt und Weitergabe entpackter Strecken', () => {
   const roh = [teil('A', 'SUBURBAN', 0, 10, 7, 7.5)], a = flotte(roh), q = a.get('A').teile[0]; ortBei(q, T);
   assert.equal(flotte(roh, a).get('A').teile[0].str, q.str);
   assert.equal(nahe(q, { west: 7.2, ost: 7.3, sued: 50.9, nord: 51.1 }), true); assert.equal(nahe(q, { west: 9, ost: 10, sued: 50.9, nord: 51.1 }), false);
+});
+test('Pfeil zeigt in Fahrtrichtung, auch am ersten und letzten Meter', () => {
+  for (const [nach, soll] of [[[51, 7.1], 90], [[51, 6.9], 270], [[51.1, 7], 0], [[50.9, 7], 180]]) { const str = strecke([{ lat: 51, lon: 7 }, { lat: nach[0], lon: nach[1] }]); for (const m of [0, str.laenge / 2, str.laenge]) { const d = Math.abs(richtung(str, m) - soll); assert.ok(Math.min(d, 360 - d) < 0.5); } }
+});
+test('Züge auf der Grenze einer geteilten Abfrage zählen nur einmal', () => {
+  const a = teil('A', 'SUBURBAN', 0, 10, 7, 7.5); assert.equal(flotte([a, { ...a }]).get('A').teile.length, 1);
 });

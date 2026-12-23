@@ -1,7 +1,7 @@
 // Karte von oben mit allen Zügen, die gerade fahren. Antippen zeigt Zug und Strecke, von dort geht es in die 3D-Karte.
 import { zuege, fahrtHolen } from './api.js';
-import { fahrplan, meterZurZeit, punktBei, minuten, ortsname, zugName, kurz } from './kern.js';
-import { flotte, teilBei, entpacken, ortBei, umriss, nahe } from './flotte.js';
+import { fahrplan, meterZurZeit, punktBei, polylinie, minuten, ortsname, zugName, kurz } from './kern.js';
+import { flotte, teilBei, entpacken, meterBei, ortBei, richtung, umriss, nahe } from './flotte.js';
 import { zugart, lackierung, zugText } from './zugarten.js';
 import { zugZeichnen } from './zeichnung.js';
 import { uhr, licht } from './teile.js';
@@ -13,40 +13,50 @@ const leer = { type: 'FeatureCollection', features: [] }, punkt = (p, properties
 // ---------- Aussehen: Grau in Grau, damit nur die Züge Farbe haben ----------
 function stil(nacht) {
   const F = nacht ? { fremd: '#0b0b0c', land: '#19191c', ort: '#26262b', wald: '#1d1f20', wasser: '#0d1218', gleis: '#5a5a63', grenze: '#3f3f46', text: '#b9b9c0', halo: '#19191c' } : { fremd: '#e6e6eb', land: '#f7f7f9', ort: '#e7e7ec', wald: '#edefed', wasser: '#d5dbe3', gleis: '#a0a0a9', grenze: '#c3c3ca', text: '#55555c', halo: '#f7f7f9' };
-  const farbe = ['match', ['get', 'k'], 'fern', '#d70015', 'regio', nacht ? '#fff' : '#0b0b0c', nacht ? '#9a9aa2' : '#74747d'], rand = nacht ? '#19191c' : '#fff';
+  const farbe = ['match', ['get', 'k'], 'fern', '#d70015', nacht ? '#fff' : '#0b0b0c'], rand = nacht ? '#19191c' : '#fff';
+  const matt = (voll) => ['case', ['get', 'matt'], 0.3, voll]; // ist ein Zug gewählt, treten die anderen zurück
+  const netz = (id, f, a) => ({ id: `netz-${id}`, type: 'line', source: `netz-${id}`, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': f, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, a * 0.6, 9, a * 1.3, 14, a * 2.4] } });
   const flaeche = (id, layer, klasse, f, ab = 0) => ({ id, type: 'fill', source: 'de', 'source-layer': layer, minzoom: ab, ...(klasse && { filter: ['in', ['get', 'klasse'], ['literal', klasse]] }), paint: { 'fill-color': f } });
   const dicke = (a) => ['interpolate', ['linear'], ['zoom'], NAH, a * 0.55, 15, a, 18, a * 2.4], gross = (f, r, s) => ['match', ['get', 'k'], 'fern', f, 'regio', r, s];
   return {
     version: 8, glyphs: 'https://sgx.geodatenzentrum.de/gdz_basemapde_vektor/fonts/v2/{fontstack}/{range}.pbf',
     sources: {
       de: { type: 'vector', tiles: ['https://sgx.geodatenzentrum.de/gdz_basemapde_vektor/tiles/v2/bm_web_de_3857/{z}/{x}/{y}.pbf'], maxzoom: 15, bounds: [5.8, 47.2, 15.1, 55.1] },
-      weg: { type: 'geojson', data: leer }, zuege: { type: 'geojson', data: leer }, umrisse: { type: 'geojson', data: leer },
+      weg: { type: 'geojson', data: leer }, zuege: { type: 'geojson', data: leer }, umrisse: { type: 'geojson', data: leer }, 'netz-nah': { type: 'geojson', data: netze.nah ?? leer, tolerance: 0.5 }, 'netz-fern': { type: 'geojson', data: netze.fern ?? leer, tolerance: 0.5 },
     },
     layers: [
       { id: 'fremd', type: 'background', paint: { 'background-color': F.fremd } }, flaeche('land', 'Hintergrund', null, F.land),
       flaeche('ort', 'Siedlungsflaeche', null, F.ort, 6), flaeche('wald', 'Vegetationsflaeche', ['Wald', 'Gehölz'], F.wald, 7), flaeche('wasser', 'Gewaesserflaeche', null, F.wasser),
       { id: 'grenze', type: 'line', source: 'de', 'source-layer': 'Grenze_Linie', filter: ['in', ['get', 'klasse'], ['literal', ['Grenze des Bundeslandes', 'Grenze der Bundesrepublik Deutschland']]], paint: { 'line-color': F.grenze, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.5, 9, 1.2] } },
-      { id: 'gleis', type: 'line', source: 'de', 'source-layer': 'Verkehrslinie', filter: ['in', ['get', 'klasse'], ['literal', ['Eisenbahn', 'Personenverkehr', 'S-Bahn', 'Stadtbahn', 'U-Bahn', 'Straßenbahn']]], paint: { 'line-color': F.gleis, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 11, 1, 15, 2.2] } },
+      { id: 'gleis', type: 'line', source: 'de', 'source-layer': 'Verkehrslinie', minzoom: 10, filter: ['in', ['get', 'klasse'], ['literal', ['Eisenbahn', 'Personenverkehr', 'S-Bahn', 'Stadtbahn', 'U-Bahn', 'Straßenbahn']]], paint: { 'line-color': F.gleis, 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 11, 1, 15, 2.2] } },
+      netz('nah', nacht ? '#8a8a94' : '#77777f', 1), netz('fern', nacht ? '#e0404c' : '#e2505a', 1.5),
       { id: 'wegrand', type: 'line', source: 'weg', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': rand, 'line-width': 6 } },
       { id: 'weg', type: 'line', source: 'weg', filter: ['==', ['geometry-type'], 'LineString'], layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#d70015', 'line-width': 3 } },
-      { id: 'punkt', type: 'circle', source: 'zuege', maxzoom: NAH, layout: { 'circle-sort-key': gross(2, 1, 0) }, paint: { 'circle-color': farbe, 'circle-stroke-color': rand, 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, 0.4, 9, 1.4], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, gross(2.8, 1.5, 1.2), 8, gross(4.6, 3.2, 2.6), 11, gross(7, 6, 5)] } },
+      { id: 'pfeil', type: 'symbol', source: 'zuege', maxzoom: NAH, layout: { 'icon-image': ['concat', nacht ? 'n|' : 't|', ['match', ['get', 'k'], 'fern', 'fern', 'nah']], 'icon-rotate': ['get', 'r'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['case', ['get', 'wahl'], 3, gross(2, 1, 0)], 'icon-size': ['interpolate', ['linear'], ['zoom'], 5, gross(0.42, 0.26, 0.22), 8, gross(0.66, 0.5, 0.42), 11, gross(1, 0.86, 0.72)] }, paint: { 'icon-opacity': matt(1) } },
       { id: 'orte', type: 'symbol', source: 'de', 'source-layer': 'Name_Punkt', filter: ['all', ['==', ['get', 'klasse'], 'Ort'], ['>=', ['to-number', ['get', 'klasse_einwohnerzahl'], 0], ['step', ['zoom'], 1000000, 5, 500000, 6, 200000, 7, 100000, 8, 50000, 9, 20000, 10, 0]]],
         layout: { 'text-field': ['get', 'name'], 'text-font': ['Roboto Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 5, 11, 12, 14], 'text-padding': 6, 'symbol-sort-key': ['-', 0, ['to-number', ['get', 'klasse_einwohnerzahl'], 0]] }, paint: { 'text-color': F.text, 'text-halo-color': F.halo, 'text-halo-width': 1.4 } },
-      { id: 'umrissrand', type: 'line', source: 'umrisse', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': rand, 'line-width': dicke(12) } },
-      { id: 'umriss', type: 'line', source: 'umrisse', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': farbe, 'line-width': dicke(8) } },
+      { id: 'umrissrand', type: 'line', source: 'umrisse', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': rand, 'line-width': dicke(12), 'line-opacity': matt(1) } },
+      { id: 'umriss', type: 'line', source: 'umrisse', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': farbe, 'line-width': dicke(8), 'line-opacity': matt(1) } },
       { id: 'halte', type: 'circle', source: 'weg', filter: ['==', ['geometry-type'], 'Point'], minzoom: 6, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 2, 12, 5], 'circle-color': '#fff', 'circle-stroke-color': '#0b0b0c', 'circle-stroke-width': 2 } },
       { id: 'haltnamen', type: 'symbol', source: 'weg', filter: ['==', ['geometry-type'], 'Point'], minzoom: 7, layout: { 'text-field': ['get', 'name'], 'text-font': ['Roboto Bold'], 'text-size': 13, 'text-anchor': 'left', 'text-offset': [0.8, 0] }, paint: { 'text-color': nacht ? '#fff' : '#000', 'text-halo-color': F.halo, 'text-halo-width': 1.8 } },
       { id: 'ring', type: 'circle', source: 'zuege', filter: ['get', 'wahl'], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 9, 12, 15], 'circle-opacity': 0, 'circle-stroke-color': '#d70015', 'circle-stroke-width': 3 } },
-      { id: 'name', type: 'symbol', source: 'zuege', filter: ['any', ['get', 'wahl'], ['>=', ['zoom'], gross(7, 9, 10)]], layout: { 'icon-image': ['concat', nacht ? 'n|' : 't|', ['get', 'k'], '|', ['get', 'n']], 'icon-anchor': 'bottom', 'icon-offset': [0, -10], 'icon-padding': 3, 'symbol-sort-key': ['case', ['get', 'wahl'], -1, gross(0, 1, 2)] } },
+      { id: 'name', type: 'symbol', source: 'zuege', filter: ['any', ['get', 'wahl'], ['>=', ['zoom'], gross(7, 9, 10)]], layout: { 'icon-image': ['concat', nacht ? 'n|' : 't|', ['get', 'k'], '|', ['get', 'n']], 'icon-anchor': 'bottom', 'icon-offset': [0, -10], 'icon-padding': 3, 'symbol-sort-key': ['case', ['get', 'wahl'], -1, gross(0, 1, 2)] }, paint: { 'icon-opacity': matt(1) } },
     ],
   };
+}
+/** Pfeil nach Norden, die Karte dreht ihn in Fahrtrichtung. */
+function pfeil(id) {
+  const [art, k] = id.split('|'), n = art === 'n', c = Object.assign(document.createElement('canvas'), { width: 48, height: 48 }), x = c.getContext('2d');
+  x.lineJoin = 'round'; x.beginPath(); x.moveTo(24, 5); x.lineTo(40, 41); x.lineTo(24, 33); x.lineTo(8, 41); x.closePath();
+  x.strokeStyle = n ? '#19191c' : '#fff'; x.lineWidth = 8; x.stroke(); x.fillStyle = k === 'fern' ? '#d70015' : n ? '#fff' : '#0b0b0c'; x.fill();
+  return x.getImageData(0, 0, 48, 48);
 }
 /** Namensschild als Pille, erst gemalt, wenn die Karte danach fragt. */
 function schild(id) {
   const [art, k, name] = id.split('|'), n = art === 'n', c = document.createElement('canvas'), x = c.getContext('2d'), schrift = '600 24px -apple-system, "Segoe UI", system-ui, sans-serif';
   x.font = schrift; c.width = Math.ceil(x.measureText(name).width) + 24; c.height = 40; x.font = schrift; x.textBaseline = 'middle';
-  x.fillStyle = k === 'fern' ? '#d70015' : k === 'regio' ? (n ? '#fff' : '#0b0b0c') : n ? '#2c2c2e' : '#fff'; x.strokeStyle = n ? '#0b0b0c' : k === 'stadt' ? '#74747d' : '#fff'; x.lineWidth = 2;
-  x.beginPath(); x.roundRect(1, 1, c.width - 2, 38, 19); x.fill(); x.stroke(); x.fillStyle = k === 'fern' ? '#fff' : (k === 'regio') === n ? '#000' : '#fff'; x.fillText(name, 12, 21);
+  x.fillStyle = k === 'fern' ? '#d70015' : n ? '#fff' : '#0b0b0c'; x.strokeStyle = n ? '#0b0b0c' : '#fff'; x.lineWidth = 2;
+  x.beginPath(); x.roundRect(1, 1, c.width - 2, 38, 19); x.fill(); x.stroke(); x.fillStyle = k !== 'fern' && n ? '#000' : '#fff'; x.fillText(name, 12, 21);
   return x.getImageData(0, 0, c.width, c.height);
 }
 
@@ -71,23 +81,34 @@ function zeichnen(jetzt) {
   if (document.hidden || jetzt - zuletzt < dauer || !karte.getSource('zuege')) return;
   zuletzt = jetzt; const t = Date.now(), b = kasten(0.1), nah = karte.getZoom() >= NAH - 0.3, punkte = [], umrisse = []; let offen = false; const neu = new Map();
   for (const z of alle.values()) {
-    if (filter && z.klasse !== filter && z.id !== gewaehlt?.id) continue;
+    if (filter && (z.klasse === 'fern') !== (filter === 'fern') && z.id !== gewaehlt?.id) continue;
     const q = teilBei(z, t); if (!q || !nahe(q, b)) continue;
     if (!q.str && performance.now() - jetzt > 24) { offen = true; continue; } // Entpacken auf mehrere Bilder verteilen, sonst ruckelt der Start
     if (entpacken(q).p.length < 2) continue;
     const o = ortBei(q, t); if (o.lon < b.west || o.lon > b.ost || o.lat < b.sued || o.lat > b.nord) continue;
-    neu.set(z.id, { z, q, o }); const p = { k: z.klasse, n: z.name, wahl: z.id === gewaehlt?.id }; punkte.push(punkt(o, p));
+    neu.set(z.id, { z, q, o }); const wahl = z.id === gewaehlt?.id, p = { k: z.klasse, n: z.name, wahl, matt: !!gewaehlt && !wahl, r: nah ? 0 : Math.round(richtung(q.str, meterBei(q, t))) }; punkte.push(punkt(o, p));
     if (nah) umrisse.push(linie(umriss(q, t, (z.art ??= zugart(z.voll, z.mode, { linie: z.linie, q: q.von })).laenge), p));
   }
-  if (gewaehlt?.plan && !neu.has(gewaehlt.id)) { const o = punktBei(gewaehlt.str, meterZurZeit(gewaehlt.plan, t)); gewaehlt.o = o; punkte.push(punkt(o, { k: gewaehlt.klasse, n: gewaehlt.name, wahl: true })); }
+  if (gewaehlt?.plan && !neu.has(gewaehlt.id)) { const m = meterZurZeit(gewaehlt.plan, t), o = punktBei(gewaehlt.str, m); gewaehlt.o = o; punkte.push(punkt(o, { k: gewaehlt.klasse, n: gewaehlt.name, wahl: true, matt: false, r: Math.round(richtung(gewaehlt.str, m)) })); }
   imBild = neu; karte.getSource('zuege').setData({ type: 'FeatureCollection', features: punkte }); karte.getSource('umrisse').setData({ type: 'FeatureCollection', features: umrisse });
   dauer = offen ? 0 : neu.size > 1200 ? 1000 : neu.size > 300 ? 400 : karte.getZoom() > 11 ? 60 : 200; // je weiter weg, desto weniger bewegt sich je Sekunde
   const text = fehler || (!geladen ? 'Suche Züge …' : neu.size === 1 ? '1 Zug im Bild' : `${neu.size.toLocaleString('de-DE')} Züge im Bild`), stand = geladen && !fehler ? `Stand ${uhr(geladen.t)}` : '';
   if ($('lage').firstChild.textContent !== text) $('lage').firstChild.textContent = text; if ($('lage').lastChild.textContent !== stand) $('lage').lastChild.textContent = stand;
 }
 
+// ---------- Alle Strecken, auf denen Züge fahren ----------
+/** Das Netz liegt fertig gerechnet bei (werkzeug/routen.mjs), sonst wären es hunderte MB. */
+async function netzLaden() {
+  const { default: r } = await import('./routen.js'), n = (listen) => ({ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: listen.map((x) => polylinie(x, r.stellen).map((p) => [p.lon, p.lat])) } });
+  netze = { fern: n(r.fern), nah: n([...r.nah, ...r.stadt]) };
+  netzZeigen();
+}
+const netzZeigen = () => { for (const k of ['nah', 'fern']) if (netze[k]) karte.getSource(`netz-${k}`)?.setData(netze[k]); };
+/** Filter gilt auch für die Strecken. Ist ein Zug gewählt, leuchtet nur noch seine. */
+function netzStellen() { for (const k of ['nah', 'fern']) if (karte.getLayer(`netz-${k}`)) { karte.setLayoutProperty(`netz-${k}`, 'visibility', filter && filter !== k ? 'none' : 'visible'); karte.setPaintProperty(`netz-${k}`, 'line-opacity', gewaehlt ? 0.25 : k === 'nah' ? 0.75 : 1); } }
+
 // ---------- Ein Zug ----------
-const wegZeigen = () => karte.getSource('weg')?.setData(gewaehlt?.plan ? { type: 'FeatureCollection', features: [linie(gewaehlt.str.p), ...gewaehlt.plan.map((h) => punkt(punktBei(gewaehlt.str, h.m), { name: ortsname(h.name) }))] } : leer);
+const wegZeigen = () => { netzStellen(); wegFuellen(); }, wegFuellen = () => karte.getSource('weg')?.setData(gewaehlt?.plan ? { type: 'FeatureCollection', features: [linie(gewaehlt.str.p), ...gewaehlt.plan.map((h) => punkt(punktBei(gewaehlt.str, h.m), { name: ortsname(h.name) }))] } : leer);
 function karteFuellen() {
   const g = gewaehlt; if (!g) return;
   const t = Date.now(), h = g.plan?.find((x) => t <= x.ab), q = imBild.get(g.id)?.q, spaet = g.plan ? (h?.spaet ?? 0) : (q?.spaet ?? 0), text = $('halt');
@@ -114,15 +135,15 @@ const schliessen = () => { gewaehlt = null; $('zug').hidden = true; wegZeigen();
 const hinzu = (stufe) => { const o = gewaehlt?.plan && punktBei(gewaehlt.str, meterZurZeit(gewaehlt.plan, Date.now())); if (o) karte.easeTo({ center: [o.lon, o.lat], zoom: Math.max(stufe, karte.getZoom()), offset: [0, -40], duration: 900 }); };
 
 // ---------- Karte ----------
-let nacht = licht(neuesLicht), karte;
+let netze = {}, nacht = licht(neuesLicht), karte;
 function neuesLicht(n) { nacht = n; karte?.setStyle(stil(n), { diff: false }); }
 const blick = (() => { try { const b = JSON.parse(sessionStorage.getItem('bahn-navi:oben')); return b?.mein === MEIN ? b : null; } catch { return null; } })(); // nach der Rückkehr aus 3D steht die Karte wie zuvor, bei einem neuen eigenen Zug springt sie zu ihm
 const rand = () => ({ top: $('kopf').getBoundingClientRect().bottom + 8, bottom: innerHeight - $('quellen').getBoundingClientRect().top + 8, left: 8, right: 8 });
 try {
   karte = new maplibregl.Map({ container: 'bild', style: stil(nacht), attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0, minZoom: 3.8, maxZoom: 17.5, maxBounds: [[-4, 43], [25, 59]], renderWorldCopies: false, fadeDuration: 150, ...(blick ? { center: blick.c, zoom: blick.z } : { bounds: DE, fitBoundsOptions: { padding: rand() } }) });
   karte.touchZoomRotate.disableRotation(); karte.keyboard.disableRotation();
-  karte.on('styleimagemissing', ({ id }) => { if (id.includes('|') && !karte.hasImage(id)) karte.addImage(id, schild(id), { pixelRatio: 2 }); });
-  karte.on('style.load', () => { wegZeigen(); dauer = 0; });
+  karte.on('styleimagemissing', ({ id }) => { if (id.includes('|') && !karte.hasImage(id)) karte.addImage(id, id.split('|').length > 2 ? schild(id) : pfeil(id), { pixelRatio: 2 }); });
+  karte.on('style.load', () => { netzZeigen(); wegZeigen(); dauer = 0; });
   karte.on('error', (e) => console.warn('Karte', e.error?.message ?? e));
   karte.on('moveend', () => { dauer = 0; nachladen(); const c = karte.getCenter(); try { sessionStorage.setItem('bahn-navi:oben', JSON.stringify({ c: [c.lng, c.lat], z: karte.getZoom(), mein: MEIN })); } catch { /* ohne Speicher beginnt die Karte wieder vorn */ } });
   karte.on('click', (e) => {
@@ -131,11 +152,11 @@ try {
     if (f && imBild.get(best)?.z.name !== f.properties.n) { let w = Infinity; for (const [id, { z, o }] of imBild) if (z.name === f.properties.n) { const p = karte.project([o.lon, o.lat]), a = Math.hypot(p.x - e.point.x, p.y - e.point.y); if (a < w) { w = a; best = id; } } }
     if (best) waehlen(best); else schliessen();
   });
-  requestAnimationFrame(zeichnen); nachladen(); setInterval(nachladen, 5000); setInterval(karteFuellen, 5000);
+  requestAnimationFrame(zeichnen); nachladen(); netzLaden().catch((e) => console.warn('Streckennetz fehlt', e)); setInterval(nachladen, 5000); setInterval(karteFuellen, 5000);
   if (MEIN) { $('zumeinem').hidden = false; waehlen(MEIN, !blick); }
 } catch (e) { console.error(e); $('lage').firstChild.textContent = 'Die Karte lädt nicht'; }
 
-$('filter').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; filter = b.value; for (const x of $('filter').children) x.setAttribute('aria-pressed', String(x === b)); dauer = 0; };
+$('filter').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; filter = b.value; for (const x of $('filter').children) x.setAttribute('aria-pressed', String(x === b)); netzStellen(); dauer = 0; };
 $('deutschland').onclick = () => karte.fitBounds(DE, { padding: rand(), duration: 900 });
 $('zumeinem').onclick = async () => { if (gewaehlt?.id !== MEIN || !gewaehlt.plan) await waehlen(MEIN); hinzu(10); };
 $('zu').onclick = schliessen;

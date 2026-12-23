@@ -11,7 +11,8 @@ export function flotte(antwort, alt = new Map()) {
     const id = x.trips?.[0]?.tripId, klasse = KLASSE[x.mode]; if (!id || !klasse) continue;
     let z = neu.get(id); if (!z) neu.set(id, (z = { id, klasse, mode: x.mode, voll: zugName(x.trips[0]), name: kurz(zugName(x.trips[0])), linie: x.trips[0].routeShortName ?? '', teile: [] }));
     const schl = `${x.from.stopId}|${x.to.stopId}|${x.polyline.length}`;
-    z.teile.push({ schl, ab: Date.parse(x.departure), an: Date.parse(x.arrival), von: x.from, nach: x.to, linie: x.polyline, spaet: Math.round((Date.parse(x.arrival) - Date.parse(x.scheduledArrival ?? x.arrival)) / 60000), live: !!x.realTime, str: alt.get(id)?.teile.find((q) => q.schl === schl)?.str });
+    const ab = Date.parse(x.departure); if (z.teile.some((q) => q.ab === ab && q.schl === schl)) continue; // steht bei geteilter Abfrage in beiden Hälften
+    z.teile.push({ schl, ab, an: Date.parse(x.arrival), von: x.from, nach: x.to, linie: x.polyline, spaet: Math.round((Date.parse(x.arrival) - Date.parse(x.scheduledArrival ?? x.arrival)) / 60000), live: !!x.realTime, str: alt.get(id)?.teile.find((q) => q.schl === schl)?.str });
   }
   for (const z of neu.values()) z.teile.sort((a, b) => a.ab - b.ab);
   return neu;
@@ -26,6 +27,11 @@ export function teilBei(z, t) {
 export const entpacken = (q) => (q.str ??= strecke(polylinie(q.linie)));
 export const meterBei = (q, t) => entpacken(q).laenge * (t <= q.ab ? 0 : wegAnteil((t - q.ab) / Math.max(1, q.an - q.ab), (q.an - q.ab) / 1000));
 export const ortBei = (q, t) => punktBei(entpacken(q), meterBei(q, t));
+/** Fahrtrichtung in Grad, 0 ist Norden, im Uhrzeigersinn. Über 120 m gemessen, damit der Pfeil in Weichen nicht zappelt. */
+export function richtung(str, m) {
+  const a = punktBei(str, Math.max(0, m - 60)), b = punktBei(str, Math.min(str.laenge, m + 60));
+  return (Math.atan2((b.lon - a.lon) * Math.cos((a.lat * Math.PI) / 180), b.lat - a.lat) * 180 / Math.PI + 360) % 360;
+}
 /** Der Zug als Linie auf dem Gleis, Spitze zuletzt. Kurz nach dem Halt ragt er nicht in die vorige Teilstrecke, dort ist er kürzer gezeichnet. */
 export function umriss(q, t, laenge) {
   const m = meterBei(q, t), von = Math.max(0, m - laenge), n = Math.max(1, Math.ceil((m - von) / 40));

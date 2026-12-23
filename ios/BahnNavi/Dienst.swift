@@ -57,7 +57,8 @@ enum Beispiel {
         case "v6/plan":
             let direkt = reise(12, 100, fahrt("IC 2442", "LONG_DISTANCE", 12, 100, hamm.name, koeln.name, 7))
             let um = reise(20, 118, fahrt("RE7", "REGIONAL_RAIL", 20, 58, hamm.name, "Hagen Hbf", 0), fahrt("RE4", "REGIONAL_RAIL", 61, 118, "Hagen Hbf", koeln.name, 0))
-            return #"{"itineraries":[\#(direkt),\#(um)],"nextPageCursor":"weiter"}"#
+            let spaeter = [42.0, 72, 102].map { a in reise(a, a + 88, fahrt("IC \(2400 + Int(a))", "LONG_DISTANCE", a, a + 88, hamm.name, koeln.name, 0)) }.joined(separator: ",")
+            return #"{"itineraries":[\#(direkt),\#(um),\#(spaeter)]}"#
         case "v6/map/trips":
             return #"[{"mode":"HIGHSPEED_RAIL","departure":"\#(z(-20))","arrival":"\#(z(40))","from":\#(halt("Hannover Hbf", "1")),"to":\#(halt("Berlin-Spandau", "2")),"trips":[{"tripId":"ICE 241","displayName":"ICE 241","routeShortName":"10"}]}]"#
         default:

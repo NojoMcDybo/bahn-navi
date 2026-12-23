@@ -21,7 +21,7 @@ export async function hole(pfad, parameter) {
     for (let versuch = 0; ; versuch++) {
       const r = await fetch(url, { referrerPolicy: 'no-referrer-when-downgrade', signal: AbortSignal.timeout(15000) });
       if (r.ok) return await r.json();
-      if (r.status !== 429 || versuch === 2) throw new Error(r.status === 429 ? 'Server drosselt gerade' : `Server meldet ${r.status}`);
+      if (r.status !== 429 || versuch === 2) throw Object.assign(new Error(r.status === 429 ? 'Server drosselt gerade' : `Server meldet ${r.status}`), { status: r.status });
       await new Promise((ok) => setTimeout(ok, 1500 * 2 ** versuch));
     }
   } finally {
@@ -31,8 +31,15 @@ export async function hole(pfad, parameter) {
 
 export const iso = (t) => new Date(t).toISOString().slice(0, 19) + 'Z';
 
-export const zuege = (box, zoom, von, bis) => hole('v6/map/trips', {
-  zoom, min: `${box.sued},${box.west}`, max: `${box.nord},${box.ost}`, startTime: iso(von), endTime: iso(bis), precision: 5,
-});
+/** Im Berufsverkehr sind es dem Server für ganz Deutschland zu viele Züge (422), dann kommt der Ausschnitt in Hälften. Züge auf der Grenze stehen doppelt in der Antwort. */
+export async function zuege(box, zoom, von, bis, teilen = 3) {
+  try {
+    return await hole('v6/map/trips', { zoom, min: `${box.sued},${box.west}`, max: `${box.nord},${box.ost}`, startTime: iso(von), endTime: iso(bis), precision: 5 });
+  } catch (e) {
+    if (e.status !== 422 || !teilen) throw e;
+    const m = (box.sued + box.nord) / 2, l = (box.west + box.ost) / 2, hoch = box.nord - box.sued > (box.ost - box.west) * 0.6;
+    return (await Promise.all((hoch ? [{ ...box, nord: m }, { ...box, sued: m }] : [{ ...box, ost: l }, { ...box, west: l }]).map((b) => zuege(b, zoom, von, bis, teilen - 1)))).flat();
+  }
+}
 export const fahrtHolen = (tripId) => hole('v6/trip', { tripId });
 export const orte = (text, typ) => hole('v1/geocode', { text, language: 'de', ...(typ && { type: typ }) });

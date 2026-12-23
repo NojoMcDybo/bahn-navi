@@ -14,7 +14,7 @@ import XCTest
     }
     func testKarteUndWeg() async throws {
         let k = try await karten()
-        XCTAssertEqual(k.count, 2); XCTAssertEqual(k[0].spaetAb, 7); XCTAssertEqual(k[0].fahrten.first?.gleisAb, "10")
+        XCTAssertEqual(k.count, 5); XCTAssertEqual(k[0].spaetAb, 7); XCTAssertEqual(k[0].fahrten.first?.gleisAb, "10")
         let w = Kern.weg(k[1])
         XCTAssertEqual(w.zeilen.count, 7); XCTAssertEqual(w.zeilen[3].text, "3 min umsteigen, knapp"); XCTAssertEqual(w.zeilen[3].knapp, true)
         XCTAssertEqual(Kern.zugDerKarte(k[0])?.tripId, "IC 2442")
@@ -31,6 +31,6 @@ import XCTest
     }
     /// Die 3D-Karte und die Live-Hilfe müssen im Paket liegen
     func testWebseitenSindDabei() {
-        for n in ["welt.html", "welt.js", "index.html", "app.js", "stil.css", "kern.js"] { XCTAssertNotNil(Bundle.main.url(forResource: n, withExtension: nil, subdirectory: "web"), n) }
+        for n in ["karte.html", "karte.js", "routen.js", "welt.html", "welt.js", "index.html", "app.js", "stil.css", "kern.js"] { XCTAssertNotNil(Bundle.main.url(forResource: n, withExtension: nil, subdirectory: "web"), n) }
     }
 }

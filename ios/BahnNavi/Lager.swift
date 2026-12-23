@@ -34,6 +34,7 @@ enum Ablage {
     var karte: Karte?
     var meldung: String?
     private(set) var laedt = false
+    private(set) var laedtMehr = false
     private(set) var sammlung: [Karte] = []
     /// Der gezeichnete Zug und die Fahrkarte, zu der er gehört. Ohne Karte fährt irgendein ICE.
     private(set) var zug: Abschnitt?
@@ -53,20 +54,15 @@ enum Ablage {
     private func merken(_ k: String, _ x: some Encodable) { if !Beispiel.an { UserDefaults.standard.set(try? JSONEncoder().encode(x), forKey: k) } }
 
     // MARK: Suche
-    func suchen(seite: String? = nil) async {
+    func suchen() async {
         guard let von else { meldung = "Wo startest du?"; return }
         guard let nach else { meldung = "Wohin soll es gehen?"; return }
         lauf += 1; let meiner = lauf
         laedt = true; meldung = nil
         defer { if meiner == lauf { laedt = false } }
-        var p = ["fromPlace": von.id, "toPlace": nach.id, "time": (zeitart == .jetzt ? Date.now : zeit).formatted(.iso8601), "numItineraries": "4", "language": "de"]
-        if zeitart == .an { p["arriveBy"] = "true" }
-        if nurNah { p["transitModes"] = "REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN,SUBWAY,TRAM,BUS,FERRY" }
-        if let seite { p["pageCursor"] = seite }
         do {
-            let text = try await Dienst.hole("v6/plan", p)
+            let v = try await abfragen(von, nach)
             guard meiner == lauf else { return }
-            let v: Verbindungen = try Kern.ruf("verbindungen", text, Kern.json(von), Kern.json(nach), Kern.json(jetzt))
             guard !v.karten.isEmpty else {
                 meldung = v.zuFuss ? "Das ist so nah, dass du zu Fuß gehen kannst." : "Keine Verbindung gefunden. Versuch eine andere Zeit."; return
             }
@@ -74,7 +70,25 @@ enum Ablage {
             zeigen(v.karten[zeitart == .an ? v.karten.count - 1 : v.beste])
         } catch { if meiner == lauf, !(error is CancellationError) { meldung = error.localizedDescription } }
     }
-    func zeigen(_ k: Karte) { karte = k; zugSetzen(Kern.zugDerKarte(k), k) }
+    /// Spätere Abfahrten unten ans Rad hängen
+    func spaeter() async {
+        guard let seite = weiter, let von, let nach, !laedt, !laedtMehr else { return }
+        let meiner = lauf
+        laedtMehr = true; defer { laedtMehr = false }
+        do {
+            let v = try await abfragen(von, nach, seite: seite)
+            guard meiner == lauf else { return }
+            karten += v.karten.filter { x in !karten.contains { $0.id == x.id } }; weiter = v.weiter
+        } catch { if meiner == lauf, !(error is CancellationError) { meldung = error.localizedDescription } }
+    }
+    private func abfragen(_ von: Ort, _ nach: Ort, seite: String? = nil) async throws -> Verbindungen {
+        var p = ["fromPlace": von.id, "toPlace": nach.id, "time": (zeitart == .jetzt ? Date.now : zeit).formatted(.iso8601), "numItineraries": "4", "language": "de"]
+        if zeitart == .an { p["arriveBy"] = "true" }
+        if nurNah { p["transitModes"] = "REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN,SUBWAY,TRAM,BUS,FERRY" }
+        if let seite { p["pageCursor"] = seite }
+        return try await Kern.ruf("verbindungen", Dienst.hole("v6/plan", p), Kern.json(von), Kern.json(nach), Kern.json(jetzt))
+    }
+    func zeigen(_ k: Karte) { karte = k; meldung = nil; zugSetzen(Kern.zugDerKarte(k), k) }
     func schliessen() { karte = nil; lauf += 1; laedt = false }
     func nochmal(_ k: Karte) async { von = k.von; nach = k.nach; zeitart = .jetzt; karte = nil; bereich = .fahren; await suchen() }
 

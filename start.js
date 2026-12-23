@@ -73,16 +73,17 @@ function formular() {
   $('zuletzt').replaceChildren(...stapel(s.sammlung).slice(0, 2).map(({ karte: k, zahl }) => el('button', { type: 'button', className: 'blatt', onclick: () => nochmal(k) }, el('small', { textContent: zahl > 1 ? `Zuletzt, ${zahl} Fahrten` : 'Zuletzt' }), el('b', { textContent: `${ortsname(k.von.name)} nach ${ortsname(k.nach.name)}` }))));
 }
 let lauf = 0;
-async function suchen(seite) {
+const abfragen = (seite) => frage('Verbindungen', 'v6/plan', { fromPlace: s.von.id, toPlace: s.nach.id, time: api.iso(s.art === 'jetzt' || !s.zeit ? Date.now() : s.zeit), numItineraries: 4, language: 'de', ...(s.art === 'an' && { arriveBy: true }), ...(s.nurnah && { transitModes: NAHVERKEHR.join(',') }), ...(seite && { pageCursor: seite }) });
+async function suchen() {
   if (!s.von) return melde('Wo startest du?'); if (!s.nach) return melde('Wohin soll es gehen?');
   const meiner = ++lauf, { von, nach } = s; melde(); $('drucken').disabled = true; $('drucken').replaceChildren(el('span', { className: 'dreher' })); $('drucken').ariaLabel = 'Sucht';
   try {
-    const r = await frage('Verbindungen', 'v6/plan', { fromPlace: von.id, toPlace: nach.id, time: api.iso(s.art === 'jetzt' || !s.zeit ? Date.now() : s.zeit), numItineraries: 4, language: 'de', ...(s.art === 'an' && { arriveBy: true }), ...(s.nurnah && { transitModes: NAHVERKEHR.join(',') }), ...(seite && { pageCursor: seite }) });
+    const r = await abfragen();
     if (meiner !== lauf) return;
     const t = performance.now(), v = verbindungen(r, von, nach, Date.now()); pult({ name: `Rechenkern: ${v.karten.length} Karten`, ms: Math.round((performance.now() - t) * 10) / 10 });
     if (!v.karten.length) return melde(v.zuFuss ? 'Das ist so nah, dass du zu Fuß gehen kannst.' : 'Keine Verbindung gefunden. Versuch eine andere Zeit.');
-    s.karten = v.karten; s.weiter = v.weiter; drucken(v.karten[s.art === 'an' ? v.karten.length - 1 : v.beste]);
-  } catch (e) { if (meiner === lauf) melde(grund(e)); } finally { if (meiner === lauf) { $('drucken').disabled = false; $('drucken').textContent = 'Fahrkarte drucken'; $('drucken').ariaLabel = null; } }
+    s.karten = v.karten; s.weiter = v.weiter; radFuellen(); drucken(v.karten[s.art === 'an' ? v.karten.length - 1 : v.beste]);
+  } catch (e) { if (meiner === lauf) melde(grund(e)); } finally { if (meiner === lauf) { $('drucken').disabled = false; $('drucken').textContent = 'Fahrplan drucken'; $('drucken').ariaLabel = null; } }
 }
 $('formular').onsubmit = (e) => { e.preventDefault(); suchen(); };
 $('tausch').onclick = () => { const { von, nach } = s; ortSetzen('von', nach); ortSetzen('nach', von?.hier ? null : von); $('tausch').classList.toggle('dreht'); };
@@ -128,24 +129,50 @@ function karteBauen(k) {
 function falzen(karte) { const halb = karte.offsetWidth / Math.SQRT2, w = karte.querySelector('.weg'); w.style.height = `${Math.max(1, Math.ceil((w.querySelector('ol').offsetHeight + 58) / halb)) * halb}px`; }
 
 async function drucken(k) {
-  const meiner = lauf, alt = $('schacht').firstChild; s.karte = k; $('taten').hidden = true; melde();
+  const alt = $('schacht').firstChild, z = zugDerKarte(k, Date.now()); s.karte = k; melde();
+  if (z) zugZeigen(z, k); tatenZeigen(k); $('ausgabe').hidden = false; app.classList.add('druckt'); radStellen(k); if (s.karten.indexOf(k) >= s.karten.length - 2) spaeter(); // Knöpfe und Rad bleiben stehen, nur das Papier wechselt
   if (alt) await ende(bewege(alt, [{ translate: '0 0' }, { translate: `0 -${alt.offsetHeight + 20}px` }], { duration: 250, easing: 'ease-in' }));
-  if (s.karte !== k || meiner !== lauf) return;
-  const karte = karteBauen(k); $('schacht').replaceChildren(karte); $('ausgabe').hidden = false; $('ausgabe').scrollTop = 0; $('ausgabe').style.overflowY = 'hidden'; falzen(karte);
-  const h = karte.offsetHeight + 20, z = zugDerKarte(k, Date.now()); karte.style.translate = `0 -${h}px`; app.classList.add('druckt'); if (z) zugZeigen(z, k);
-  await warte(450); if (s.karte !== k) return;
+  if (s.karte !== k) return;
+  const karte = karteBauen(k); $('schacht').replaceChildren(karte); $('ausgabe').scrollTop = 0; $('ausgabe').style.overflowY = 'hidden'; falzen(karte);
+  const h = karte.offsetHeight + 20; karte.style.translate = `0 -${h}px`;
+  await warte(alt ? 60 : 450); if (s.karte !== k) return;
   karte.style.translate = ''; if (!RUHIG.matches) { const a = bewege(karte, [{ translate: `0 -${h}px` }, { translate: '0 0' }], { duration: 1540, easing: 'steps(28)', fill: 'none' }); navigator.vibrate?.(Array.from({ length: 14 }, () => [6, 104]).flat()); await ende(a); }
-  if (s.karte === k) { $('ausgabe').style.overflowY = ''; tatenZeigen(k); }
+  if (s.karte === k) $('ausgabe').style.overflowY = '';
 }
 function tatenZeigen(k) {
-  const da = s.sammlung.some((x) => x.id === k.id), chip = (x) => el('button', { type: 'button', ariaPressed: String(x.id === k.id), ariaLabel: `Abfahrt ${uhr(x.ab)}, ${dauer(minuten(x.an, x.ab))}, ${x.umstiege} Umstiege`, onclick: () => { if (x.id !== k.id) { lauf++; drucken(x); } } }, el('b', { textContent: uhr(x.ab) }), x.spaetAb > 0 ? el('em', { textContent: ` +${x.spaetAb}` }) : null, el('span', { textContent: dauer(minuten(x.an, x.ab)) }));
-  const spaeter = el('button', { type: 'button', textContent: 'Später', onclick: () => { spaeter.textContent = 'Sucht …'; suchen(s.weiter).finally(() => { spaeter.textContent = 'Später'; }); } });
-  const neu = el('button', { type: 'button', className: 'rund', ariaLabel: 'Neue Suche', onclick: schliessen }); neu.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-  $('taten').replaceChildren(el('div', { className: 'chips' }, ...s.karten.map(chip), s.weiter ? spaeter : null), el('div', { className: 'knoepfe' }, neu, el('button', { type: 'button', className: 'haupt', textContent: da ? 'Liegt bereit' : 'Sammeln', disabled: da, onclick: () => ablegenMitFlug(k) }), s.zugKarte?.id === k.id ? el('button', { type: 'button', className: 'neben', textContent: 'Live-Hilfe', onclick: () => helfen(s.zug, k) }) : null), el('p', { className: 'meldung', hidden: true }));
-  $('taten').hidden = false; $('schacht').style.paddingBottom = `${$('taten').offsetHeight + 8}px`;
+  const da = s.sammlung.some((x) => x.id === k.id), neu = el('button', { type: 'button', className: 'rund', ariaLabel: 'Neue Suche', onclick: schliessen }); neu.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  $('taten').replaceChildren(el('div', { className: 'knoepfe' }, neu, el('button', { type: 'button', className: 'haupt', textContent: da ? 'Liegt bereit' : 'Sammeln', disabled: da, onclick: () => ablegenMitFlug(k) }), s.zugKarte?.id === k.id ? el('button', { type: 'button', className: 'neben', textContent: 'Live-Hilfe', onclick: () => helfen(s.zug, k) }) : null), el('p', { className: 'meldung', hidden: true }));
+  $('taten').hidden = $('rad').hidden = false; $('schacht').style.paddingBottom = `${$('taten').offsetHeight + 8}px`;
+}
+
+// ---------- Rad mit den Abfahrten: Was in der Mitte stehen bleibt, wird gedruckt ----------
+const STUFE = 56; let laedtMehr = false;
+const radStelle = () => Math.min(s.karten.length - 1, Math.max(0, Math.round($('rad').scrollTop / STUFE)));
+function radFuellen() { // hängt neue Abfahrten unten an, was schon da ist, bleibt stehen
+  const rad = $('rad'), da = [...rad.querySelectorAll('button')]; if (da.some((b, i) => b.value !== s.karten[i]?.id)) rad.replaceChildren();
+  rad.append(...s.karten.slice(rad.querySelectorAll('button').length).map((x) => el('button', { type: 'button', value: x.id, ariaLabel: `Abfahrt ${uhr(x.ab)}${x.spaetAb > 0 ? `, ${x.spaetAb} Minuten verspätet` : ''}, ${dauer(minuten(x.an, x.ab))}, ${x.umstiege} Umstiege`, onclick: () => { radHin(s.karten.indexOf(x), true); if (x.id !== s.karte?.id) drucken(x); } }, el('b', {}, uhr(x.ab), x.spaetAb > 0 ? el('em', { textContent: `+${x.spaetAb}` }) : null), el('small', { textContent: dauer(minuten(x.an, x.ab)) }))));
+  radFormen();
+}
+const radHin = (i, weich) => $('rad').scrollTo({ top: i * STUFE, behavior: weich && !RUHIG.matches ? 'smooth' : 'instant' });
+function radStellen(k) { const i = s.karten.indexOf(k); if (i >= 0 && radStelle() !== i) radHin(i, false); radFormen(); }
+let radVor = -1;
+function radFormen() { // wie ein Zählrad: nach oben und unten kippen die Zeiten weg
+  const y = $('rad').scrollTop / STUFE, mitte = radStelle();
+  $('rad').querySelectorAll('button').forEach((b, i) => { const d = Math.max(-3, Math.min(3, i - y)); b.style.transform = RUHIG.matches ? '' : `perspective(300px) rotateX(${-d * 24}deg) scale(${1 - Math.abs(d) * 0.06})`; b.style.opacity = 1 - Math.max(0, Math.abs(d) - 0.5) * 0.3; b.setAttribute('aria-pressed', String(i === mitte)); });
+  if (mitte !== radVor) { radVor = mitte; navigator.vibrate?.(4); }
+}
+function radRuht() { const i = radStelle(), k = s.karten[i]; if (!s.karte || !k) return; if (k.id !== s.karte.id) drucken(k); }
+{
+  let uhrwerk; const rad = $('rad'); rad.addEventListener('scroll', () => { radFormen(); if (!('onscrollend' in window)) { clearTimeout(uhrwerk); uhrwerk = setTimeout(radRuht, 140); } }, { passive: true }); rad.addEventListener('scrollend', radRuht);
+}
+/** Am unteren Ende kommen die nächsten Abfahrten von selbst dazu. */
+async function spaeter() {
+  if (laedtMehr || !s.weiter) return; laedtMehr = true; const liste = s.karten, warte2 = el('span', { className: 'dreher' }); $('rad').append(warte2);
+  try { const v = verbindungen(await abfragen(s.weiter), s.von, s.nach, Date.now()); if (s.karten === liste) { liste.push(...v.karten.filter((x) => !liste.some((y) => y.id === x.id))); s.weiter = v.weiter; } } catch (e) { if (s.karten === liste) melde(grund(e)); }
+  warte2.remove(); laedtMehr = false; if (s.karten === liste) radFuellen();
 }
 async function schliessen() {
-  lauf++; s.karte = null; $('taten').hidden = true; app.classList.remove('druckt'); const alt = $('schacht').firstChild; $('drucken').disabled = false; $('drucken').textContent = 'Fahrkarte drucken';
+  lauf++; s.karte = null; $('taten').hidden = $('rad').hidden = true; app.classList.remove('druckt'); const alt = $('schacht').firstChild; $('drucken').disabled = false; $('drucken').textContent = 'Fahrplan drucken';
   if (alt?.style.opacity !== '0' && alt) await ende(bewege(alt, [{ translate: '0 0' }, { translate: `0 -${alt.offsetHeight + 20}px` }], { duration: 250, easing: 'ease-in' }));
   if (!s.karte) { $('schacht').replaceChildren(); $('ausgabe').hidden = true; zugWaehlen(); }
 }
@@ -157,7 +184,7 @@ function ablegen(neu) { try { merken('sammlung', neu); s.sammlung = neu; } catch
 /** Weg nach hinten klappen, dann fliegt das halbe Blatt in die Sammlung. */
 async function ablegenMitFlug(k) {
   if (!ablegen(sammeln(s.sammlung, k))) return;
-  navigator.storage?.persist?.(); navigator.vibrate?.(20); $('taten').hidden = true; const karte = $('schacht').firstChild, ziel = document.querySelector('#reiter [value=sammlung]');
+  navigator.storage?.persist?.(); navigator.vibrate?.(20); $('taten').hidden = $('rad').hidden = true; for (const a of $('schacht').firstChild?.getAnimations() ?? []) a.finish(); s.karte = null; const karte = $('schacht').firstChild, ziel = document.querySelector('#reiter [value=sammlung]');
   if (!RUHIG.matches) {
     karte.classList.add('gefaltet'); $('ausgabe').style.overflow = 'visible';
     await ende(bewege(karte.querySelector('.weg'), [{ transform: 'none', opacity: 1 }, { transform: 'rotateX(-90deg)', opacity: 0 }], { duration: 350, easing: 'ease-in' }));
@@ -169,7 +196,7 @@ async function ablegenMitFlug(k) {
 }
 function sammlungZeigen() {
   const jetzt = Date.now(), alle = s.sicht === 'fahrten', z = summe(s.sammlung, jetzt), offen = s.sammlung.length - z.fahrten, NAME = { geplant: 'Geplant', unterwegs: 'Unterwegs', gefahren: 'Gefahren' };
-  $('sicht').hidden = !s.sammlung.length; $('tipp').textContent = s.sammlung.length ? (alle ? '' : 'Ein Tipp druckt die Strecke für jetzt neu.') : 'Druck eine Fahrkarte und tipp auf „Sammeln“, dann liegt sie hier.';
+  $('sicht').hidden = !s.sammlung.length; $('tipp').textContent = s.sammlung.length ? (alle ? '' : 'Ein Tipp druckt die Strecke für jetzt neu.') : 'Druck einen Fahrplan und tipp auf „Sammeln“, dann liegt er hier.';
   $('summe').textContent = [z.fahrten ? `${z.fahrten} ${z.fahrten === 1 ? 'Fahrt' : 'Fahrten'}, ${z.km.toLocaleString('de-DE')} km, ${dauer(z.min)}` : '', offen ? `${offen} geplant` : ''].filter(Boolean).join(', ');
   $('abschnitte').replaceChildren(...(alle ? [...s.sammlung].sort((a, b) => b.ab - a.ab).map((karte) => ({ karte })) : stapel(s.sammlung)).map(({ karte: k, zahl }) => el('li', {}, el('button', { type: 'button', className: 'blatt mini', onclick: () => (alle ? alteZeigen(k) : nochmal(k)) },
     el('span', {}, el('b', { textContent: alle ? NAME[zustand(k, jetzt)] : zahl === 1 ? '1 Fahrt' : `${zahl} Fahrten` }), alle ? tag(k.ab) : ''), el('strong', { textContent: ortsname(k.von.name) }), el('strong', { textContent: ortsname(k.nach.name) }), strichcode(k)))));
@@ -177,7 +204,7 @@ function sammlungZeigen() {
 $('sicht').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; s.sicht = b.value; for (const x of $('sicht').children) x.setAttribute('aria-pressed', String(x === b)); sammlungZeigen(); };
 function alteZeigen(k) {
   const d = $('alte'), karte = karteBauen(k); d.querySelector('header b').textContent = tag(k.ab); d.querySelector('div').replaceChildren(karte); d.querySelector('.haupt').onclick = () => nochmal(k);
-  d.querySelector('.weg').onclick = () => { if (confirm('Diese Fahrkarte aus der Sammlung löschen?') && ablegen(s.sammlung.filter((x) => x.id !== k.id))) d.close(); }; auf(d); falzen(karte);
+  d.querySelector('.weg').onclick = () => { if (confirm('Diesen Fahrplan aus der Sammlung löschen?') && ablegen(s.sammlung.filter((x) => x.id !== k.id))) d.close(); }; auf(d); falzen(karte);
 }
 
 // ---------- Reiter ----------
