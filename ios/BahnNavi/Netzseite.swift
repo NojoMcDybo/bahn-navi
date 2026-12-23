@@ -26,8 +26,9 @@ import WebKit
         ansicht.isInspectable = true
         #endif
         var u = URLComponents(string: "bahnnavi://app/\(seite)")!
-        if !parameter.isEmpty {
-            u.queryItems = parameter.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        let alle = Beispiel.licht.map { parameter.merging(["licht": $0]) { $1 } } ?? parameter
+        if !alle.isEmpty {
+            u.queryItems = alle.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
             u.percentEncodedQuery = u.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         }
         ansicht.load(URLRequest(url: u.url!))
@@ -77,8 +78,8 @@ struct KartenSeite: View {
     }
     private func laden() {
         let t = lager.zug?.tripId
-        guard seite == nil || t != trip else { return }
-        trip = t; seite = Netzseite("karte.html", t.map { ["trip": $0] } ?? [:])
+        guard seite == nil || t != trip else { seite?.js("localStorage.setItem('bahn-navi:von', \(Kern.json(lager.lichtOrt)))"); return }
+        trip = t; seite = Netzseite("karte.html", t.map { ["trip": $0] } ?? [:], speicher: ["von": lager.lichtOrt])
     }
 }
 
@@ -86,10 +87,10 @@ struct KartenSeite: View {
 struct LiveHilfe: View {
     @Environment(\.dismiss) private var zu
     @State private var seite: Netzseite
-    init(zug: Abschnitt, ziel: Ort) {
+    init(zug: Abschnitt, ziel: Ort, lichtOrt: String) {
         struct Zug: Encodable { let tripId, name, richtung: String }
         let z = Zug(tripId: zug.tripId ?? "", name: zug.voll ?? zug.name ?? "Zug", richtung: zug.richtung ?? "")
-        _seite = State(initialValue: Netzseite("index.html", speicher: ["zug": Kern.json(z), "ziel": Kern.json(ziel), "plan": "null"], stil: "header h1 { display: none }"))
+        _seite = State(initialValue: Netzseite("index.html", speicher: ["zug": Kern.json(z), "ziel": Kern.json(ziel), "plan": "null", "von": lichtOrt], stil: "header h1 { display: none }"))
     }
     var body: some View {
         NavigationStack {

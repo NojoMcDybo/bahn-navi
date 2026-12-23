@@ -7,6 +7,7 @@ import SwiftUI
 
 struct Schale: View {
     @Environment(Lager.self) private var lager
+    @Environment(\.scenePhase) private var phase
     var body: some View {
         @Bindable var lager = lager
         TabView(selection: $lager.bereich) {
@@ -15,6 +16,8 @@ struct Schale: View {
             Tab("Sammlung", systemImage: "ticket", value: Bereich.sammlung) { SammlungSeite() }
         }
         .sensoryFeedback(.selection, trigger: lager.bereich)
+        .preferredColorScheme(lager.nacht ? .dark : .light)
+        .task(id: phase) { while phase == .active, !Task.isCancelled { lager.lichtPruefen(); try? await Task.sleep(for: .seconds(30)) } }
     }
 }
 

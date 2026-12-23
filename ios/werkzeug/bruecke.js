@@ -1,10 +1,13 @@
 // Was die iPhone-App vom gemeinsamen Rechenkern braucht. Läuft in JavaScriptCore, also ohne Browser und ohne Netz.
-import { minuten, ortsname, kurz, UMSTIEG_MIN, zugName } from '../../kern.js';
+import { minuten, ortsname, kurz, UMSTIEG_MIN, zugName, sonnenhoehe } from '../../kern.js';
 import { karteAus, stapel, sammeln, summe, zustand, zugDerKarte } from '../../fahrkarte.js';
 import { zugart, lackierung } from '../../zugarten.js';
 import { EBENEN, zugZeichnen } from '../../zeichnung.js';
 
 export { ortsname, stapel, sammeln, summe, zustand, zugDerKarte, minuten };
+
+/** Hell oder dunkel, dieselbe Regel wie istNacht in teile.js. Die Datei selbst braucht einen Browser, kern.test.js vergleicht beide. */
+export const istNacht = (t, ort) => sonnenhoehe(t, ort ?? { lat: 51.2, lon: 10.4 }) < -0.83;
 
 // ---------- Suche ----------
 /** Aus dem Standort wird die Haltestelle, an der man einsteigt. So landet nie eine Privatadresse in der Sammlung. */

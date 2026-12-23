@@ -508,12 +508,15 @@ return { HOEHE, zugZeichnen, EBENEN, ebeneZeichnen, SCHIENE_Y, BREITE, JE_METER,
 })();
 const bruecke = (() => {
 // Was die iPhone-App vom gemeinsamen Rechenkern braucht. Läuft in JavaScriptCore, also ohne Browser und ohne Netz.
-const { minuten, ortsname, kurz, UMSTIEG_MIN, zugName } = kern;
+const { minuten, ortsname, kurz, UMSTIEG_MIN, zugName, sonnenhoehe } = kern;
 const { karteAus, stapel, sammeln, summe, zustand, zugDerKarte } = fahrkarte;
 const { zugart, lackierung } = zugarten;
 const { EBENEN, zugZeichnen } = zeichnung;
 
 
+
+/** Hell oder dunkel, dieselbe Regel wie istNacht in teile.js. Die Datei selbst braucht einen Browser, kern.test.js vergleicht beide. */
+const istNacht = (t, ort) => sonnenhoehe(t, ort ?? { lat: 51.2, lon: 10.4 }) < -0.83;
 
 // ---------- Suche ----------
 /** Aus dem Standort wird die Haltestelle, an der man einsteigt. So landet nie eine Privatadresse in der Sammlung. */
@@ -612,6 +615,6 @@ function zugBild(z) {
   return { laenge: art.laenge, gruppen: flach(zugZeichnen(art, lackierung(art, z?.betreiber))) };
 }
 
-return { ortsname, stapel, sammeln, summe, zustand, zugDerKarte, minuten, verbindungen, treffer, laufend, weg, flach, landschaft, zugBild };
+return { ortsname, stapel, sammeln, summe, zustand, zugDerKarte, minuten, istNacht, verbindungen, treffer, laufend, weg, flach, landschaft, zugBild };
 })();
 var ruf = (name, text) => JSON.stringify(bruecke[name](...JSON.parse(text)) ?? null);

@@ -24,7 +24,7 @@ enum Ablage {
 /// Alles, was die App weiß: Suche, gedruckte Karte, Sammlung und der Zug im Bild.
 @MainActor @Observable final class Lager {
     var bereich = Bereich.fahren
-    var von: Ort? { didSet { if von?.hier != true { merken("von", von) } } }
+    var von: Ort? { didSet { if von?.hier != true { merken("von", von) }; lichtPruefen() } }
     var nach: Ort? { didSet { merken("nach", nach) } }
     var zeitart = Zeitart.jetzt
     var zeit = Date.now
@@ -39,7 +39,10 @@ enum Ablage {
     /// Der gezeichnete Zug und die Fahrkarte, zu der er gehört. Ohne Karte fährt irgendein ICE.
     private(set) var zug: Abschnitt?
     private(set) var zugKarte: Karte?
+    /// Hell und Dunkel folgen der Sonne am Startort, nicht der Geräteeinstellung
+    private(set) var nacht = false
     private var zugStand = 0.0
+    @ObservationIgnored private var uhrwerk: Task<Void, Never>?
     private var lauf = 0
     private let datei = Beispiel.an ? URL.temporaryDirectory.appending(path: "beispiel.json") : URL.applicationSupportDirectory.appending(path: "sammlung.json")
 
@@ -49,7 +52,14 @@ enum Ablage {
         #if DEBUG
         if Beispiel.an { von = Beispiel.hamm; nach = Beispiel.koeln; sammlung = [] }
         #endif
+        lichtPruefen()
     }
+    func lichtPruefen() {
+        let n = Beispiel.licht.map { $0 == "nacht" } ?? Kern.istNacht(von)
+        if n != nacht { nacht = n }
+    }
+    /// Startort für die eingebetteten Seiten, die ihr Licht damit selbst nachführen. Auf etwa 10 km gerundet, der Standort bleibt privat.
+    var lichtOrt: String { Kern.json(von.map { Punkt(lat: ($0.lat * 10).rounded() / 10, lon: ($0.lon * 10).rounded() / 10) }) }
     private static func lesen<T: Decodable>(_ k: String) -> T? { UserDefaults.standard.data(forKey: k).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
     private func merken(_ k: String, _ x: some Encodable) { if !Beispiel.an { UserDefaults.standard.set(try? JSONEncoder().encode(x), forKey: k) } }
 
@@ -79,7 +89,10 @@ enum Ablage {
             let v = try await abfragen(von, nach, seite: seite)
             guard meiner == lauf else { return }
             karten += v.karten.filter { x in !karten.contains { $0.id == x.id } }; weiter = v.weiter
-        } catch { if meiner == lauf, !(error is CancellationError) { meldung = error.localizedDescription } }
+        } catch {
+            if meiner == lauf, !(error is CancellationError) { meldung = error.localizedDescription }
+            try? await Task.sleep(for: .seconds(5)) // nicht bei jedem Dreh neu fragen
+        }
     }
     private func abfragen(_ von: Ort, _ nach: Ort, seite: String? = nil) async throws -> Verbindungen {
         var p = ["fromPlace": von.id, "toPlace": nach.id, "time": (zeitart == .jetzt ? Date.now : zeit).formatted(.iso8601), "numItineraries": "4", "language": "de"]
@@ -88,8 +101,14 @@ enum Ablage {
         if let seite { p["pageCursor"] = seite }
         return try await Kern.ruf("verbindungen", Dienst.hole("v6/plan", p), Kern.json(von), Kern.json(nach), Kern.json(jetzt))
     }
-    func zeigen(_ k: Karte) { karte = k; meldung = nil; zugSetzen(Kern.zugDerKarte(k), k) }
-    func schliessen() { karte = nil; lauf += 1; laedt = false }
+    /// Gedruckt wird erst, wenn man auf einer Abfahrt verweilt. Jede Bewegung am Rad fängt von vorn an.
+    func verweilen(auf k: Karte?) {
+        uhrwerk?.cancel()
+        guard let k, karte != nil, karte?.id != k.id else { return }
+        uhrwerk = Task { do { try await Task.sleep(for: .seconds(0.65)); zeigen(k) } catch {} }
+    }
+    func zeigen(_ k: Karte) { uhrwerk?.cancel(); karte = k; meldung = nil; zugSetzen(Kern.zugDerKarte(k), k) }
+    func schliessen() { uhrwerk?.cancel(); karte = nil; lauf += 1; laedt = false }
     func nochmal(_ k: Karte) async { von = k.von; nach = k.nach; zeitart = .jetzt; karte = nil; bereich = .fahren; await suchen() }
 
     // MARK: Sammlung

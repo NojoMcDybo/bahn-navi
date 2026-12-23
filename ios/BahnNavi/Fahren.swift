@@ -40,8 +40,8 @@ struct Fahren: View {
         let leiste: CGFloat = 60
         /// Karte und Knöpfe passen so unter den Zug, ohne dass man scrollen muss
         var karte: CGFloat { min(g.width - 104, 289) }
-        /// Links die Karte, rechts daneben das Rad mit den Abfahrten
-        var rand: CGFloat { max(16, (g.width - karte - 88) / 2) }
+        /// Sichtbarer Teil der Drehscheibe: Sie liegt 22 Punkte über dem Papierrand und ragt rechts aus dem Bild
+        var rad: CGFloat { (g.width - karte) / 2 + 22 }
     }
 
     var body: some View {
@@ -75,7 +75,7 @@ struct Fahren: View {
             case .zeit: ZeitWahl()
             }
         }
-        .sheet(item: $hilfe) { LiveHilfe(zug: $0.zug, ziel: $0.ziel) }
+        .sheet(item: $hilfe) { LiveHilfe(zug: $0.zug, ziel: $0.ziel, lichtOrt: lager.lichtOrt) }
         .sensoryFeedback(.impact(weight: .light, intensity: 0.6), trigger: Int(gedruckt * 9))
         .sensoryFeedback(.success, trigger: gesammelt)
     }
@@ -138,7 +138,12 @@ struct Fahren: View {
         ZStack(alignment: .top) {
             formular(m).opacity(gezeigt == nil ? 1 : 0).offset(y: gezeigt == nil ? 0 : 60).allowsHitTesting(gezeigt == nil).accessibilityHidden(gezeigt != nil)
             if let k = gezeigt { ausgabe(k, m) }
-            Capsule().fill(gezeigt == nil ? Color(uiColor: .systemGray4) : .black).frame(height: 8).padding(.horizontal, 28).padding(.top, 10).accessibilityHidden(true)
+            if gezeigt != nil, !faltet { // Mitte auf Höhe des Knicks
+                Abfahrtsrad(start: lager.karten.firstIndex { $0.id == lager.karte?.id } ?? 0).frame(width: m.rad)
+                    .transition(Abfahrtsrad.Herein(breite: m.rad, ruhig: ruhig))
+                    .frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 14 + m.karte / CGFloat(2).squareRoot() - Abfahrtsrad.r)
+            }
+            Capsule().fill(gezeigt == nil ? Color(uiColor: .systemGray4) : .black).stroke(.gray.opacity(gezeigt == nil ? 0 : 0.27), lineWidth: 1).frame(height: 8).padding(.horizontal, 28).padding(.top, 10).accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.grund, in: .rect(topLeadingRadius: 34, topTrailingRadius: 34, style: .continuous))
@@ -173,8 +178,8 @@ struct Fahren: View {
                         }.padding(.horizontal, 20).frame(maxWidth: .infinity, minHeight: 66, alignment: .leading).contentShape(.rect)
                     }.blattKarte().accessibilityHint("Druckt die Strecke für jetzt neu")
                 }
-                Text("Fahrplan und Echtzeit: [Transitous und Quellen](https://transitous.org/sources/), [© OpenStreetMap](https://www.openstreetmap.org/copyright). Ohne Gewähr.")
-                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 4)
+                Text("Daten: [Transitous](https://transitous.org/sources/), [© OpenStreetMap](https://www.openstreetmap.org/copyright). Ohne Gewähr.")
+                    .font(.caption).foregroundStyle(.secondary).tint(.secondary).multilineTextAlignment(.center).padding(.top, 4)
             }
             .buttonStyle(.plain).padding(.horizontal, 16).padding(.top, 28).padding(.bottom, m.unten + 16)
         }.scrollBounceBehavior(.basedOnSize)
@@ -195,15 +200,14 @@ struct Fahren: View {
     // MARK: Drucken und Sammeln
     private func ausgabe(_ k: Karte, _ m: Mass) -> some View {
         ScrollView {
-            Fahrkarte(karte: k, breite: m.karte, gefaltet: faltet)
+            Fahrkarte(karte: k, breite: m.karte, gefaltet: faltet, rechts: 26)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hoehe = $0 }
                 .opacity(gedruckt > 0 ? 1 : 0).offset(y: -(1 - gedruckt) * max(hoehe, 300))
-                .scaleEffect(fliegt ? 0.3 : 1).offset(x: fliegt ? m.g.width * 0.78 - m.rand - m.karte / 2 : 0, y: fliegt ? m.g.height * 0.55 : 0).opacity(fliegt ? 0 : 1)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, m.rand).padding(.bottom, 24)
+                .scaleEffect(fliegt ? 0.3 : 1).offset(x: fliegt ? m.g.width * 0.28 : 0, y: fliegt ? m.g.height * 0.55 : 0).opacity(fliegt ? 0 : 1)
+                .frame(maxWidth: .infinity).padding(.bottom, 24)
         }
         .scrollDisabled(!fertig).scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) { taten(lager.karte ?? k).padding(.top, 24).padding(.bottom, m.unten + 8).background { LinearGradient(stops: [.init(color: .grund.opacity(0), location: 0), .init(color: .grund, location: 0.25)], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }.opacity(faltet ? 0 : 1).allowsHitTesting(!faltet) } // bleibt auch stehen, während eine andere Abfahrt gedruckt wird
-        .overlay(alignment: .topTrailing) { Abfahrtsrad(start: k.id).padding(.top, 12).padding(.trailing, max(4, m.rand - 12)).opacity(faltet ? 0 : 1).allowsHitTesting(!faltet) }
         .padding(.top, 14)
     }
     private func taten(_ k: Karte) -> some View {
@@ -245,6 +249,7 @@ struct Fahren: View {
     }
     private func sammeln(_ k: Karte) async {
         guard lager.sammeln(k) else { return }
+        lager.verweilen(auf: nil)
         gesammelt += 1
         withAnimation(.easeOut(duration: 0.2)) { fertig = false }
         if !ruhig {
@@ -313,52 +318,91 @@ struct Fahren: View {
     }
 }
 
-/// Rad mit den Abfahrten: Was in der Mitte stehen bleibt, wird gedruckt. Am unteren Ende kommen spätere von selbst dazu.
-private struct Abfahrtsrad: View {
+/// Drehscheibe mit den Abfahrten über dem rechten Papierrand, Maße wie `#rad` in start.css. Oben drehen sich die Zeiten hinaus, unten herein.
+/// Gescrollt werden unsichtbare Stufen, die Scheibe darüber dreht sich nur mit.
+struct Abfahrtsrad: View {
     @Environment(Lager.self) private var lager
     @Environment(\.accessibilityReduceMotion) private var ruhig
-    @State private var mitte: String?
-    private static let stufe: CGFloat = 56, hoch: CGFloat = 280
+    @State private var rolle: ScrollPosition
+    /// Stellung in Stufen: 1,5 liegt zwischen der zweiten und der dritten Abfahrt
+    @State private var y: Double
+    nonisolated static let r = 145.0, stufe = 56.0, winkel = 28.0
 
-    init(start: String) { _mitte = State(initialValue: start) }
+    init(start: Int) { _y = State(initialValue: Double(start)); _rolle = State(initialValue: ScrollPosition(y: Double(start) * Self.stufe)) }
+
+    nonisolated static func stelle(_ y: Double, _ anzahl: Int) -> Int { max(0, min(anzahl - 1, Int(y.rounded()))) }
+    /// Die Zeit unter dem Finger. `p` zählt ab der linken oberen Ecke der Scheibe.
+    nonisolated static func getippt(_ p: CGPoint, _ y: Double) -> Int { Int((y + atan2(p.y - r, r - p.x) * 180 / .pi / winkel).rounded()) }
+
+    private var mitte: Int { Self.stelle(y, lager.karten.count) }
+    private var gewaehlt: Karte? { lager.karten.indices.contains(mitte) ? lager.karten[mitte] : nil }
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 0) { ForEach(lager.karten) { zeile($0) } }.scrollTargetLayout()
-            if lager.laedtMehr { ProgressView().frame(height: Self.stufe) }
+            VStack(spacing: 0) { ForEach(lager.karten) { _ in Color.clear.frame(height: Self.stufe) } }.padding(.vertical, Self.r - Self.stufe / 2)
         }
-        .contentMargins(.vertical, (Self.hoch - Self.stufe) / 2, for: .scrollContent)
-        .scrollTargetBehavior(.viewAligned).scrollPosition(id: $mitte, anchor: .center).scrollIndicators(.hidden)
-        .onScrollPhaseChange { _, phase in
-            if phase == .idle, let k = lager.karten.first(where: { $0.id == mitte }), lager.karte != nil, lager.karte?.id != k.id { lager.zeigen(k) }
-        }
-        .onChange(of: lager.karte?.id) { _, neu in if let neu, neu != mitte { mitte = neu } }
-        .coordinateSpace(.named("rad"))
-        .frame(width: 84, height: Self.hoch)
-        .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.28), .init(color: .black, location: 0.72), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }
+        .scrollIndicators(.hidden).scrollTargetBehavior(Rasten()).scrollPosition($rolle)
+        .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y / Self.stufe } action: { _, neu in y = neu }
+        .onTapGesture { p in tippen(Self.getippt(p, y)) }
+        .background(alignment: .leading) { scheibe }
+        .frame(height: 2 * Self.r)
+        .onChange(of: y) { lager.verweilen(auf: gewaehlt) }
+        .onChange(of: mitte) { if mitte >= lager.karten.count - 2 { Task { await lager.spaeter() } } }
+        .onChange(of: lager.karte?.id) { _, neu in if let i = lager.karten.firstIndex(where: { $0.id == neu }), i != mitte { hin(i) } }
         .sensoryFeedback(.selection, trigger: mitte)
-        .dynamicTypeSize(...DynamicTypeSize.large)
-        .accessibilityElement(children: .contain).accessibilityLabel("Abfahrten")
+        .accessibilityElement(children: .ignore).accessibilityLabel("Abfahrten").accessibilityValue(gewaehlt.map(ansage) ?? "")
+        .accessibilityHint("Druckt den Fahrplan, wenn du auf einer Zeit bleibst")
+        .accessibilityAdjustableAction { hin(mitte + ($0 == .increment ? 1 : -1)) }
+        .accessibilityAction { tippen(mitte) }
     }
-    private func zeile(_ x: Karte) -> some View {
-        let an = x.id == mitte, still = ruhig, stufe = Self.stufe, halb = Self.hoch / 2
-        return Button { withAnimation(ruhig ? nil : .smooth(duration: 0.3)) { mitte = x.id }; if lager.karte?.id != x.id { lager.zeigen(x) } } label: {
-            VStack(spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text(uhr(x.ab)).font(.system(size: 19, weight: .semibold))
-                    if x.spaetAb > 0 { Text("+\(x.spaetAb)").font(.system(size: 12, weight: .semibold)).foregroundStyle(an ? Color(uiColor: .systemBackground) : .rotText) }
-                }
-                Text(dauer(minuten(x.an, x.ab))).font(.system(size: 12))
+    private func hin(_ i: Int) {
+        guard lager.karten.indices.contains(i) else { return }
+        withAnimation(ruhig ? nil : .smooth(duration: 0.35)) { rolle.scrollTo(y: Double(i) * Self.stufe) }
+    }
+    /// Eine andere Zeit dreht sich in die Mitte, die gewählte wird sofort gedruckt
+    private func tippen(_ i: Int) {
+        guard i == mitte else { return hin(i) }
+        if let k = gewaehlt, lager.karte != nil, lager.karte?.id != k.id { lager.zeigen(k) }
+    }
+    private func ansage(_ x: Karte) -> String {
+        [uhr(x.ab), x.spaetAb > 0 ? "\(x.spaetAb) Minuten verspätet" : nil, dauer(minuten(x.an, x.ab)), x.umstiege == 0 ? "ohne Umstieg" : x.umstiege == 1 ? "1 Umstieg" : "\(x.umstiege) Umstiege"].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    private var scheibe: some View {
+        ZStack {
+            Circle().fill(Color(hell: 0xFFFFFF, dunkel: 0x2C2C2E).shadow(.drop(color: .black.opacity(0.18), radius: 14, y: 8)))
+            Circle().strokeBorder(Color.primary.opacity(0.13), lineWidth: 0.5)
+            Circle().inset(by: 4).stroke(Color(hell: 0xC9C9CE, dunkel: 0x48484A), style: StrokeStyle(lineWidth: 4, dash: [2, 11.3])).rotationEffect(.degrees(y * Self.winkel))
+            RoundedRectangle(cornerRadius: 15).fill(Color.primary).frame(width: 63, height: 42).padding(.leading, 8).frame(maxWidth: .infinity, alignment: .leading)
+            // Nach einer Umdrehung lägen sonst zwei Zeiten übereinander
+            ForEach(Array(lager.karten.enumerated()).filter { abs(Double($0.offset) - y) < 5 }, id: \.element.id) { i, x in
+                zeit(x, i == mitte).padding(.leading, 8).frame(maxWidth: .infinity, alignment: .leading).rotationEffect(.degrees((y - Double(i)) * Self.winkel))
             }
-            .lineLimit(1).minimumScaleFactor(0.8).monospacedDigit()
-            .foregroundStyle(an ? Color(uiColor: .systemBackground) : .primary)
-            .frame(width: 76, height: stufe).background(an ? Color.primary : .clear, in: .rect(cornerRadius: 20)).contentShape(.rect)
         }
-        .buttonStyle(.plain)
-        .visualEffect { inhalt, g in
-            let d = still ? 0 : max(-3, min(3, (g.frame(in: .named("rad")).midY - halb) / stufe))
-            return inhalt.rotation3DEffect(.degrees(-d * 24), axis: (1, 0, 0), perspective: 0.3).scaleEffect(1 - abs(d) * 0.06).opacity(1 - max(0, abs(d) - 0.5) * 0.3)
+        .frame(width: 2 * Self.r, height: 2 * Self.r)
+    }
+    private func zeit(_ x: Karte, _ an: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(uhr(x.ab)).font(.system(size: 17, weight: .semibold))
+                if x.spaetAb > 0 { Text("+\(x.spaetAb)").font(.system(size: 10, weight: .semibold)).foregroundStyle(an ? Color(hell: 0xFF8A80, dunkel: 0xD70015) : .rotText) }
+            }.offset(y: an ? 0 : 7)
+            Text(dauer(minuten(x.an, x.ab))).font(.system(size: 11)).opacity(an ? 1 : 0)
         }
-        .accessibilityLabel("Abfahrt \(uhr(x.ab))\(x.spaetAb > 0 ? ", \(x.spaetAb) Minuten verspätet" : ""), \(dauer(minuten(x.an, x.ab))), \(x.umstiege) Umstiege").accessibilityAddTraits(an ? .isSelected : [])
+        .lineLimit(1).minimumScaleFactor(0.7).monospacedDigit().foregroundStyle(an ? Color(uiColor: .systemBackground) : .primary)
+        .frame(width: 63, height: 44).animation(.easeOut(duration: 0.15), value: an)
+    }
+
+    /// Hält immer genau auf einer Zeit
+    private struct Rasten: ScrollTargetBehavior {
+        func updateTarget(_ ziel: inout ScrollTarget, context: TargetContext) { ziel.rect.origin.y = (ziel.rect.minY / Abfahrtsrad.stufe).rounded() * Abfahrtsrad.stufe }
+    }
+    /// Dreht sich vom rechten Bildschirmrand herein, `breite` ist der sichtbare Teil
+    struct Herein: Transition {
+        let breite: CGFloat, ruhig: Bool
+        func body(content: Content, phase: TransitionPhase) -> some View {
+            let weg = !phase.isIdentity && !ruhig
+            content.rotationEffect(.degrees(weg ? 60 : 0), anchor: UnitPoint(x: Abfahrtsrad.r / breite, y: 0.5)).offset(x: weg ? 130 : 0).opacity(phase.isIdentity ? 1 : 0)
+        }
     }
 }

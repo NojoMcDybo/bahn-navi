@@ -37,6 +37,7 @@ jobs:
         run: |
           ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=[x for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for x in l if x['name'].startswith('iPhone')];print(next((x['udid'] for x in d if x['name'].endswith('Pro')),d[0]['udid']))")
           echo "SIM=$ID" >> "$GITHUB_ENV"
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false # sonst zeigt der Simulator keine Tastatur
           xcrun simctl boot "$ID"
           xcrun simctl status_bar "$ID" override --time 9:41 --batteryLevel 100 || true
       - name: Bauen und testen

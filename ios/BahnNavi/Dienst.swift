@@ -7,7 +7,7 @@ enum Dienst {
     struct Fehler: LocalizedError { let text: String; var errorDescription: String? { text } }
 
     static func hole(_ pfad: String, _ parameter: [String: String]) async throws -> String {
-        if let b = Beispiel.antwort(pfad) { return b }
+        if let b = Beispiel.antwort(pfad, mehr: parameter["pageCursor"] != nil) { return b }
         var k = URLComponents(string: "https://api.transitous.org/api/\(pfad)")!
         k.queryItems = parameter.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         k.percentEncodedQuery = k.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
@@ -41,11 +41,14 @@ enum Dienst {
 enum Beispiel {
     #if DEBUG
     static let an = ProcessInfo.processInfo.arguments.contains("-beispiel")
+    /// Startwert „-licht tag“ oder „-licht nacht“ für Bilder, wie ?licht= im Web
+    static let licht = UserDefaults.standard.string(forKey: "licht")
     #else
     static let an = false
+    static let licht: String? = nil
     #endif
     static let hamm = Ort(name: "Hamm (Westf) Hbf", lat: 51.678, lon: 7.808, id: "hamm"), koeln = Ort(name: "Köln Hbf", lat: 50.943, lon: 6.958, id: "koeln")
-    static func antwort(_ pfad: String) -> String? {
+    static func antwort(_ pfad: String, mehr: Bool = false) -> String? {
         guard an else { return nil }
         func z(_ m: Double) -> String { Date.now.addingTimeInterval(m * 60).formatted(.iso8601) }
         func halt(_ n: String, _ g: String) -> String { #"{"name":"\#(n)","track":"\#(g)","lat":51.6,"lon":7.8,"stopId":"x"}"# }
@@ -57,8 +60,8 @@ enum Beispiel {
         case "v6/plan":
             let direkt = reise(12, 100, fahrt("IC 2442", "LONG_DISTANCE", 12, 100, hamm.name, koeln.name, 7))
             let um = reise(20, 118, fahrt("RE7", "REGIONAL_RAIL", 20, 58, hamm.name, "Hagen Hbf", 0), fahrt("RE4", "REGIONAL_RAIL", 61, 118, "Hagen Hbf", koeln.name, 0))
-            let spaeter = [42.0, 72, 102].map { a in reise(a, a + 88, fahrt("IC \(2400 + Int(a))", "LONG_DISTANCE", a, a + 88, hamm.name, koeln.name, 0)) }.joined(separator: ",")
-            return #"{"itineraries":[\#(direkt),\#(um),\#(spaeter)]}"#
+            func weitere(_ t: Double...) -> String { t.map { a in reise(a, a + 88, fahrt("IC \(2500 + Int(a))", "LONG_DISTANCE", a, a + 88, hamm.name, koeln.name, 0)) }.joined(separator: ",") }
+            return mehr ? #"{"itineraries":[\#(weitere(102, 132, 162, 192))]}"# : #"{"itineraries":[\#(direkt),\#(um),\#(weitere(42, 72))],"nextPageCursor":"mehr"}"#
         case "v6/map/trips":
             return #"[{"mode":"HIGHSPEED_RAIL","departure":"\#(z(-20))","arrival":"\#(z(40))","from":\#(halt("Hannover Hbf", "1")),"to":\#(halt("Berlin-Spandau", "2")),"trips":[{"tripId":"ICE 241","displayName":"ICE 241","routeShortName":"10"}]}]"#
         default:

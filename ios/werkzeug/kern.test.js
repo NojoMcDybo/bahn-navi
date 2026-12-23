@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { packen, ZIEL } from './kern.mjs';
 import { TYPEN } from '../../zugarten.js';
+import { istNacht } from '../../teile.js';
 
 const umgebung = vm.createContext({}); vm.runInContext(packen(), umgebung); // leer wie JavaScriptCore: kein fetch, kein document
 const ruf = (name, ...x) => JSON.parse(vm.runInContext('ruf', umgebung)(name, JSON.stringify(x)));
@@ -25,6 +26,9 @@ test('Weg: Fußwege, knapper Umstieg und verpasster Anschluss', () => {
   assert.deepEqual(zeilen(fuss(-6, 0), fahrt('RE7', 0, 20, 'Hamm Hbf', 'Hagen Hbf'), fahrt('RE4', 23, 60, 'Hagen Hbf', 'Köln Hbf'), fuss(60, 65)), [
     ['wechsel', '6 min zu Fuß zum Start', false], ['halt', 'Hamm', '5'], ['zug', 'RE7 nach Hagen', undefined], ['halt', 'Hagen', '3'], ['wechsel', '3 min umsteigen, knapp', true], ['halt', 'Hagen', '5'], ['zug', 'RE4 nach Köln', undefined], ['halt', 'Köln', '3'], ['wechsel', '5 min zu Fuß zum Ziel', false]]);
   assert.deepEqual(zeilen(fahrt('A', 0, 20, 'a', 'b'), fahrt('B', 18, 60, 'b', 'c'))[3], ['wechsel', 'Anschluss verpasst', true]);
+});
+test('Hell und dunkel: App und Webseite wechseln in derselben Minute', () => {
+  for (const ort of [von, { lat: 54.8, lon: 9.4 }, null]) for (let m = 0; m < 1440; m += 5) assert.equal(ruf('istNacht', T + m * 60000, ort), istNacht(T + m * 60000, ort), `${m}`);
 });
 const PUNKTE = { M: 1, L: 1, Q: 2, C: 3, Z: 0 }, BEKANNT = new Set('w s b f g d t l ro r e1 e2 e3 e4 dach hf rad um bg mast draht tafelzahl'.split(' '));
 const passt = (gruppen) => { for (const g of gruppen) for (const f of [...g.teile, ...(g.schnitt ? [{ k: 'w', ...g.schnitt }] : [])]) { assert.ok(BEKANNT.has(f.k), f.k); assert.equal(f.p.length, 2 * [...f.o].reduce((s, b) => s + PUNKTE[b], 0)); assert.ok(f.p.every(Number.isFinite)); assert.equal(f.o[0], 'M'); } };

@@ -31,13 +31,15 @@ struct Fahrkarte: View {
     let karte: Karte
     let breite: CGFloat
     var gefaltet = false
+    /// Platz rechts im Papier, auf der Startseite liegt dort das Rad
+    var rechts: CGFloat = 20
     @State private var inhalt: CGFloat = 0
     private var halb: CGFloat { breite / CGFloat(2).squareRoot() }
     private var teile: CGFloat { max(1, ((inhalt + 58) / halb).rounded(.up)) }
 
     var body: some View {
         VStack(spacing: 0) {
-            kopf.padding(.horizontal, 20).padding(.vertical, 16).frame(width: breite, height: halb)
+            kopf.padding(.leading, 20).padding(.trailing, rechts).padding(.vertical, 16).frame(width: breite, height: halb)
                 .background { Kartenform(unten: gefaltet).fill(Color.white.shadow(.drop(color: .black.opacity(0.16), radius: 12, y: 6))) }
             weg.frame(width: breite, height: halb * teile, alignment: .top)
                 .background { Kartenform(oben: false).fill(Color.white.shadow(.drop(color: .black.opacity(0.16), radius: 12, y: 6))) }
@@ -73,11 +75,11 @@ struct Fahrkarte: View {
         GridRow {
             HStack(alignment: .firstTextBaseline, spacing: 3) { Text(uhr(t)).font(.title3.weight(.semibold)); Plus(spaet) }.fixedSize()
             Text(Kern.ortsname(ort)).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
-            Text(rechts(t, gleis)).font(.footnote).foregroundStyle(.secondary).fixedSize()
+            Text(gleisText(t, gleis)).font(.footnote).foregroundStyle(.secondary).fixedSize()
         }
     }
     /// Ankunft an einem anderen Tag steht beim Gleis
-    private func rechts(_ t: Double, _ gleis: String?) -> String {
+    private func gleisText(_ t: Double, _ gleis: String?) -> String {
         let anders = !Calendar.current.isDate(datum(t), inSameDayAs: datum(karte.ab))
         return [anders ? datum(t).formatted(.dateTime.weekday(.abbreviated).locale(Locale(identifier: "de_DE"))) : nil, gleis.flatMap { $0.isEmpty ? nil : "Gl. \($0)" }].compactMap { $0 }.joined(separator: " ")
     }
@@ -89,7 +91,7 @@ struct Fahrkarte: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { inhalt = $0 }
             Spacer(minLength: 8)
             Text("Stand \(uhr(karte.stand)), \(w.echtzeit)").font(.footnote).foregroundStyle(.secondary)
-        }.padding(.horizontal, 20).padding(.vertical, 16)
+        }.padding(.leading, 20).padding(.trailing, rechts).padding(.vertical, 16)
     }
 }
 struct Plus: View {

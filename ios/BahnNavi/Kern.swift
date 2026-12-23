@@ -54,6 +54,8 @@ struct Weg: Decodable {
     }
     static func json(_ x: some Encodable) -> String { (try? JSONEncoder().encode(x)).map { String(decoding: $0, as: UTF8.self) } ?? "null" }
 
+    /// Nach Sonnenuntergang am Ort, ohne Ort in der Mitte Deutschlands
+    static func istNacht(_ ort: Ort?, _ t: Double = jetzt) -> Bool { (try? ruf("istNacht", json(t), json(ort))) ?? false }
     static func ortsname(_ s: String) -> String { (try? ruf("ortsname", json(s))) ?? s }
     static func zustand(_ k: Karte, _ t: Double = jetzt) -> String { (try? ruf("zustand", json(k), json(t))) ?? "geplant" }
     static func zugDerKarte(_ k: Karte) -> Abschnitt? { (try? ruf("zugDerKarte", json(k), json(jetzt)) as Abschnitt?) ?? nil }
