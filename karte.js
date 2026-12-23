@@ -53,10 +53,10 @@ function schild(id) {
 // ---------- Züge laden ----------
 let alle = new Map(), geladen = null, laeuft = false, filter = '', gewaehlt = null, fehler = '';
 const kasten = (rand) => { const b = karte.getBounds(), w = (b.getEast() - b.getWest()) * rand, h = (b.getNorth() - b.getSouth()) * rand; return { west: Math.max(5.5, b.getWest() - w), ost: Math.min(15.5, b.getEast() + w), sued: Math.max(47, b.getSouth() - h), nord: Math.min(55.2, b.getNorth() + h) }; };
-/** Von weitem reicht alle vier Minuten eine Abfrage für das ganze Bild, aus der Nähe kommen jede Minute frische Zeiten und U-Bahn und Tram dazu. */
+/** Von weitem reicht alle zehn Minuten eine Abfrage für das ganze Bild (rund 6 MB), aus der Nähe kommen jede Minute frische Zeiten und U-Bahn und Tram dazu. */
 async function nachladen() {
   if (laeuft || document.hidden) return;
-  const fein = karte.getZoom() >= 10.5, jetzt = kasten(0), t = Date.now(), g = geladen, halten = karte.getZoom() < 8 ? 240000 : 60000;
+  const fein = karte.getZoom() >= 10.5, jetzt = kasten(0), t = Date.now(), g = geladen, halten = karte.getZoom() < 8 ? 600000 : 60000;
   if (jetzt.west >= jetzt.ost || jetzt.sued >= jetzt.nord) return; // Blick liegt ganz außerhalb
   if (g && t - g.t < (fehler ? 15000 : halten) && g.fein >= fein && (fehler || (g.west <= jetzt.west && g.ost >= jetzt.ost && g.sued <= jetzt.sued && g.nord >= jetzt.nord))) return;
   laeuft = true; const k = kasten(0.35);
