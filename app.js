@@ -1,8 +1,9 @@
 import { hole, iso, zuege, fahrtHolen } from './api.js';
-import { uhr, dauer, merken, lesen, el, treffer, suche } from './teile.js';
+import { uhr, dauer, merken, lesen, el, treffer, suche, licht } from './teile.js';
 import { knappeChance, antwortGilt, kurz, NAHVERKEHR, echtzeitVerloren, naechsteHalte, besteWeiterfahrt, empfehlung, hinweis, minuten, zugName, meter, polylinie, strecke, punktBei, wegAnteil } from './kern.js';
 
 const $ = (id) => document.getElementById(id);
+licht();
 const SCHIENE = ['HIGHSPEED_RAIL', 'LONG_DISTANCE', 'NIGHT_RAIL', 'REGIONAL_FAST_RAIL', 'REGIONAL_RAIL', 'SUBURBAN'];
 
 const s = { zug: lesen('zug'), ziel: lesen('ziel'), nurnah: lesen('nurnah') ?? false, plan: lesen('plan') };
@@ -146,7 +147,7 @@ function zeige(zeilen) {
       s.zug.live ? null : el('p', { className: 'warn', textContent: 'Für deinen Zug gibt es keine Echtzeitdaten. Das ist nur der Fahrplan.' }),
       erste && !erste.live ? el('p', { className: 'warn', textContent: `Für ${kurz(erste.name)} gibt es keine Echtzeitdaten.` }) : null,
       w.knapp ? el('p', { className: 'warn', textContent: 'Achtung, dieser Umstieg ist sehr knapp.' }) : null,
-      best.halt.name === s.plan ? null : el('button', { type: 'button', textContent: 'Als meinen Plan übernehmen', onclick: () => planen(best.halt.name, zeilen) }),
+      best.halt.name === s.plan ? null : el('button', { type: 'button', className: 'haupt', textContent: 'Als meinen Plan übernehmen', onclick: () => planen(best.halt.name, zeilen) }),
     ].filter(Boolean));
   }
   $('liste').replaceChildren(...zeilen.map((z) => {

@@ -6,105 +6,73 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-title" content="Bahn-Navi">
-<meta name="theme-color" content="#f6ead6">
+<meta name="theme-color" content="#0b0b0c">
 <title>Dein Zug auf der Karte</title>
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://sgx.geodatenzentrum.de" crossorigin>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+<link rel="stylesheet" href="grund.css">
 <style>
-  :root { color-scheme: light; --karte: #fffaf0; --kante: #dcc49c; --text: #43301f; --leise: #7d6348; --wahl: #ffd76a; --wahlkante: #d9a637; }
-  :root.nacht { color-scheme: dark; --karte: #232b4a; --kante: #121832; --text: #f4efe2; --leise: #b9bfdd; --wahl: #ffd76a; --wahlkante: #b98b2b; }
-  /* Sachliche Ansichten: ruhige Flächen statt Spielzeugknöpfe */
-  :root.ernst { --karte: #ffffff; --kante: #d5dae0; --text: #101418; --leise: #55606c; --wahl: #0a6fe0; --wahlkante: transparent; }
-  :root.ernst.nacht { --karte: #1b2130; --kante: #2b384a; --text: #f2f5fa; --leise: #aab4c4; --wahl: #0a6fe0; --wahlkante: transparent; }
-  .ernst body { font-family: -apple-system, "SF Pro Text", system-ui, sans-serif; }
-  .ernst .tafel { border-radius: 24px; background: color-mix(in srgb, var(--karte) 78%, transparent); backdrop-filter: blur(22px) saturate(1.7); -webkit-backdrop-filter: blur(22px) saturate(1.7); box-shadow: inset 0 0 0 1px #ffffff55, 0 8px 30px #0000002e; padding: 12px 16px; }
-  .ernst.nacht .tafel { box-shadow: inset 0 0 0 1px #ffffff1f, 0 8px 30px #00000066; }
-  .ernst button, .ernst summary { border-color: transparent; border-radius: 21px; background: color-mix(in srgb, var(--text) 8%, transparent); }
-  .ernst button[aria-pressed=true], .ernst .schild.um { color: #fff; }
-  .ernst .schild { border-radius: 12px; box-shadow: 0 1px 5px #0004; }
-  .ernst .schild.ort { box-shadow: none; }
-  .ernst .schild.zug { background: #d5281c; color: #fff; padding: 2px 7px; }
-  .ernst #steuer input { accent-color: var(--wahl); }
-  .tafel, #schilder, #quellen { transition: opacity .6s; }
-  .bild :is(.tafel, #schilder, #quellen) { opacity: 0; pointer-events: none; }
-  html, body { height: 100%; margin: 0; background: #f3e3cb; overflow: hidden; }
-  :root.nacht body { background: #141a33; }
-  body { font: 15px/1.35 system-ui, sans-serif; color: var(--text); font-variant-numeric: tabular-nums; }
-  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-  [hidden] { display: none !important; }
-  .tafel { position: absolute; z-index: 2; background: var(--karte); border-radius: 18px; box-shadow: 0 4px 0 var(--kante); padding: 10px 14px; box-sizing: border-box; }
-  #info { left: 12px; top: calc(12px + env(safe-area-inset-top)); max-width: min(330px, calc(100vw - 24px)); }
-  #info h1 { font-size: 1.05rem; margin: 2px 0; }
-  #info p { margin: 2px 0 0; }
-  #zeit { font-size: 1.35rem; font-weight: 700; }
-  #zeit small { font-size: .85rem; font-weight: 500; margin-left: 8px; color: var(--leise); }
-  .klein { font-size: .85rem; color: var(--leise); }
-  #steuer { left: 50%; translate: -50% 0; bottom: calc(34px + env(safe-area-inset-bottom)); width: min(430px, calc(100vw - 24px)); }
-  #steuer input { width: 100%; margin: 0 0 8px; min-height: 28px; accent-color: #d9853b; display: block; }
-  .reihe { display: flex; gap: 6px; }
-  .reihe > * { flex: 1 1 0; }
-  .drei { flex-wrap: wrap; } .drei > * { flex-basis: 30%; }
-  button, summary { font: inherit; font-weight: 600; color: inherit; background: transparent; border: 2px solid var(--kante); border-radius: 12px; min-height: 42px; padding: 4px 6px; cursor: pointer; text-align: center; box-sizing: border-box; }
-  button[aria-pressed=true] { background: var(--wahl); border-color: var(--wahlkante); color: #43301f; }
-  :focus-visible { outline: 3px solid #2f7fb8; outline-offset: 2px; }
-  .umbruch { display: flex; flex-wrap: wrap; gap: 0 6px; margin-top: 8px; }
-  .umbruch > * { flex: 1 1 40%; }
-  .umbruch > details[open] { flex-basis: 100%; order: 2; }
-  summary { list-style: none; display: grid; place-items: center; }
-  details[open] summary { margin-top: 6px; }
-  summary::-webkit-details-marker { display: none; }
-  fieldset { border: 0; margin: 10px 0 0; padding: 0; min-width: 0; }
-  legend { font-size: .85rem; color: var(--leise); padding: 0; margin-bottom: 4px; }
-  a { color: inherit; }
-  #quellen { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(6px + env(safe-area-inset-bottom)); text-align: center; font-size: 11px; color: var(--text); }
-  #quellen span { background: color-mix(in srgb, var(--karte) 80%, transparent); border-radius: 8px; padding: 2px 8px; display: inline-block; }
-  @media (max-width: 760px) { #steuer { bottom: calc(46px + env(safe-area-inset-bottom)); } } /* Quellenangabe braucht hier zwei Zeilen */
+  /* Hell und dunkel folgen hier dem Licht über der Karte (welt.js), nicht dem Gerät */
+  html, body { height: 100%; overflow: hidden; } canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #info, #steuer, #schilder, #quellen { transition: opacity .6s; } .bild :is(#info, #steuer, #schilder, #quellen) { opacity: 0; pointer-events: none; }
+  #info { position: absolute; z-index: 2; left: 16px; top: calc(var(--oben) + 8px); width: min(420px, calc(100vw - 32px)); padding: 12px 20px 14px 12px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; }
+  #info > :is(#lage, #neben) { grid-column: 2 / -1; } #info .klein { color: #b9b9be; font-size: 13px; }
+  #info h1 { font-size: 17px; line-height: 21px; font-weight: 600; } #info .rund { text-decoration: none; }
+  #zeit { font-size: 20px; font-weight: 600; text-align: right; } #zeit small { display: block; font-size: 12px; font-weight: 400; color: #b9b9be; } #lage { font-size: 15px; }
+  #steuer { position: absolute; z-index: 2; left: 50%; translate: -50% 0; bottom: calc(var(--unten) + var(--fuss, 0px) + 40px); width: min(420px, calc(100vw - 32px)); padding: 10px 12px 12px; display: grid; gap: 10px; max-height: calc(100dvh - var(--oben) - var(--unten) - var(--fuss, 0px) - 196px); overflow-y: auto; }
+  #steuer input { width: 100%; height: 44px; margin: -4px 0 -10px; display: block; accent-color: var(--rot); }
+  .wahl button { min-height: 44px; border-radius: 16px; white-space: nowrap; } #steuer .wahl [aria-pressed=true] { background: var(--chip); color: var(--chiptext); box-shadow: none; } [data-wahl=welt] button { font-size: 14px; }
+  .umbruch { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .umbruch > details[open] { grid-column: 1 / -1; order: -1; }
+  .umbruch .neben { width: 100%; box-shadow: none; background: #7676801f; font-size: 15px; } .nacht .umbruch .neben { background: #7676803d; }
+  summary { list-style: none; display: grid; place-items: center; cursor: pointer; } summary::-webkit-details-marker { display: none; }
+  details[open] summary { position: relative; } details[open] summary::after { content: "Fertig"; } details[open] summary span { display: none; }
+  .umbruch:has(details[open]) #ganz { display: none; }
+  fieldset { border: 0; margin: 10px 0 0; padding: 0; min-width: 0; } legend { font-size: 13px; color: var(--leise); padding: 0 8px; margin-bottom: 4px; } details p { margin-top: 10px; padding: 0 8px; }
+  #quellen { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(var(--unten) + var(--fuss, 0px) + 4px); text-align: center; font-size: 11px; } #quellen span { display: inline-block; background: color-mix(in srgb, var(--blatt) 80%, transparent); border-radius: 8px; padding: 1px 8px; }
   @media (max-height: 500px) { /* Querformat: flach an den unteren Rand, damit Zug und Strecke frei bleiben */
-    #steuer { width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); padding-block: 6px 8px; max-height: calc(100dvh - 56px); overflow-y: auto; box-sizing: border-box; }
-    #steuer:not(:has(details[open])) { display: grid; grid-template-columns: 5fr 3fr; column-gap: 6px; }
-    #steuer input[type=range] { grid-column: 1 / -1; margin: 0; }
-    #steuer .umbruch { margin-top: 0; }
+    #info { width: 340px; left: calc(16px + env(safe-area-inset-left)); }
+    #steuer { width: calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)); bottom: calc(var(--unten) + var(--fuss, 0px) + 24px); max-height: calc(100dvh - 56px); }
+    #steuer:not(:has(details[open])) { grid-template-columns: 5fr 3fr; } #steuer input { grid-column: 1 / -1; height: 28px; margin: 0 0 -6px; }
   }
   #schilder { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-  .schild { position: absolute; left: 0; top: 0; white-space: pre; text-align: center; font-weight: 600; font-size: 12px; line-height: 1.2; padding: 4px 8px; border-radius: 10px; background: var(--karte); box-shadow: 0 2px 0 var(--kante); }
-  .schild.halt { font-size: 14px; padding: 6px 11px; border-radius: 13px; }
-  .schild.ort { background: none; box-shadow: none; padding: 1px 3px; font-weight: 500; text-shadow: 0 0 3px var(--karte), 0 0 3px var(--karte), 0 0 5px var(--karte); }
-  .schild.um { background: var(--wahl); box-shadow: 0 3px 0 var(--wahlkante); color: #43301f; }
+  .schild { position: absolute; left: 0; top: 0; white-space: pre; text-align: center; font-weight: 600; font-size: 12px; line-height: 1.2; padding: 4px 9px; border-radius: 12px; background: var(--blatt); box-shadow: 0 0 0 .5px #0000001a, 0 1px 5px #0003; }
+  .schild.halt { font-size: 14px; padding: 6px 12px; border-radius: 15px; } .schild.zug { background: var(--chip); color: var(--chiptext); }
+  .schild.ort { background: none; box-shadow: none; padding: 1px 3px; font-weight: 500; text-shadow: 0 0 3px var(--blatt), 0 0 3px var(--blatt), 0 0 5px var(--blatt); }
+  .schild.um { background: var(--rot); color: #fff; }
 </style>
 </head>
 <body>
-<canvas id="bild" aria-label="Spielzeugwelt mit deinem Zug"></canvas>
+<canvas id="bild" aria-label="3D-Karte mit deinem Zug"></canvas>
 <div id="schilder" aria-hidden="true"></div>
 <section class="tafel" id="info">
-  <a href="index.html" class="klein">Zurück zu den Ausstiegen</a>
+  <a href="index.html" class="rund" aria-label="Zurück zu den Ausstiegen"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
   <h1 id="name">Lade Zug …</h1>
   <div id="zeit"></div>
   <p id="lage" role="status"></p>
-  <p id="tempo" class="klein"></p>
-  <p id="art" class="klein"></p>
+  <div id="neben"><p id="tempo" class="klein"></p><p id="art" class="klein"></p></div>
 </section>
-<section class="tafel" id="steuer" aria-label="Zeit und Ansicht">
+<section class="glas" id="steuer" aria-label="Zeit und Ansicht">
   <input type="range" id="leiste" aria-label="Zeitpunkt der Fahrt" min="0" max="1" step="1" value="0">
-  <div class="reihe" id="lauf">
-    <button data-tempo="0" aria-pressed="false">Pause</button>
-    <button data-tempo="1" aria-pressed="true">1×</button>
-    <button data-tempo="10" aria-pressed="false">10×</button>
-    <button data-tempo="60" aria-pressed="false">60×</button>
-    <button id="jetzt">Jetzt</button>
+  <div class="wahl" id="lauf">
+    <button type="button" data-tempo="0" aria-pressed="false">Pause</button>
+    <button type="button" data-tempo="1" aria-pressed="true">1×</button>
+    <button type="button" data-tempo="10" aria-pressed="false">10×</button>
+    <button type="button" data-tempo="60" aria-pressed="false">60×</button>
+    <button type="button" id="jetzt">Jetzt</button>
   </div>
   <div class="umbruch">
-  <button id="ganz">Ganze Strecke</button>
+  <button type="button" id="ganz" class="neben">Ganze Strecke</button>
   <details id="wahl">
-    <summary>Ansicht</summary>
-    <fieldset><legend>Welt</legend><div class="reihe drei" data-wahl="welt">
-      <button value="karte">Karte</button><button value="teppich">Teppich</button><button value="flach">Sparsam</button><button value="holz">Holz</button><button value="strecke">Strecke</button></div></fieldset>
-    <fieldset id="blickwahl"><legend>Blick</legend><div class="reihe" data-wahl="blick">
-      <button value="karte">Von oben</button><button value="mit">Mitfahren</button></div></fieldset>
-    <fieldset id="stilwahl"><legend>Stil (gemalt braucht mehr Leistung)</legend><div class="reihe" data-wahl="stil">
-      <button value="klar">Klar</button><button value="gemalt">Gemalt</button></div></fieldset>
-    <fieldset><legend>Licht</legend><div class="reihe" data-wahl="licht">
-      <button value="auto">Wie draußen</button><button value="tag">Tag</button><button value="nacht">Nacht</button></div></fieldset>
+    <summary class="neben"><span>Ansicht</span></summary>
+    <fieldset><legend>Welt</legend><div class="wahl" data-wahl="welt">
+      <button type="button" value="karte">Karte</button><button type="button" value="teppich">Teppich</button><button type="button" value="flach">Sparsam</button><button type="button" value="holz">Holz</button><button type="button" value="strecke">Strecke</button></div></fieldset>
+    <fieldset id="blickwahl"><legend>Blick</legend><div class="wahl" data-wahl="blick">
+      <button type="button" value="karte">Von oben</button><button type="button" value="mit">Mitfahren</button></div></fieldset>
+    <fieldset id="stilwahl"><legend>Stil (gemalt braucht mehr Leistung)</legend><div class="wahl" data-wahl="stil">
+      <button type="button" value="klar">Klar</button><button type="button" value="gemalt">Gemalt</button></div></fieldset>
+    <fieldset><legend>Licht</legend><div class="wahl" data-wahl="licht">
+      <button type="button" value="auto">Wie draußen</button><button type="button" value="tag">Tag</button><button type="button" value="nacht">Nacht</button></div></fieldset>
     <p class="klein">Baureihen je Linie nach <a href="https://de.wikipedia.org/wiki/Liste_der_Intercity-Express-Linien">Wikipedia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de">CC BY-SA 4.0</a>). Der echte Zug kann abweichen.</p>
   </details>
   </div>

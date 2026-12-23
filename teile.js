@@ -7,6 +7,13 @@ export const dauer = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m 
 export const merken = (k, v) => localStorage.setItem('bahn-navi:' + k, JSON.stringify(v));
 export const lesen = (k) => { try { return JSON.parse(localStorage.getItem('bahn-navi:' + k)); } catch { return null; } };
 
+/** Hell oder dunkel wie das Gerät, `?licht=tag|nacht` geht vor (Testpult). Meldet jeden Wechsel an `neu`. */
+export function licht(neu) {
+  const fest = new URLSearchParams(location.search).get('licht'), dunkel = matchMedia('(prefers-color-scheme: dark)'), an = () => { const n = fest ? fest === 'nacht' : dunkel.matches; document.documentElement.classList.toggle('nacht', n); return n; };
+  dunkel.addEventListener('change', () => { const n = an(); if (!fest) neu?.(n); });
+  return an();
+}
+
 export function el(art, eig = {}, ...kinder) {
   const e = Object.assign(document.createElement(art), eig);
   e.append(...kinder.filter((k) => k != null));

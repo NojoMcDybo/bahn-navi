@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// Eine mitgelieferte Webseite (3D-Karte oder Live-Hilfe) in der App. Die Dateien liegen im Paket unter web/.
+/// Eine mitgelieferte Webseite (Karte von oben, 3D-Karte oder Live-Hilfe) in der App. Die Dateien liegen im Paket unter web/.
 @MainActor final class Netzseite: NSObject, WKNavigationDelegate, WKUIDelegate {
     let ansicht: WKWebView
     var nachricht: ((Any) -> Void)?
@@ -13,8 +13,6 @@ import WebKit
         k.applicationNameForUserAgent = "BahnNavi/0.1"
         k.allowsInlineMediaPlayback = true
         var skript = speicher.sorted { $0.key < $1.key }.map { "localStorage.setItem(\(Kern.json("bahn-navi:" + $0.key)), \(Kern.json($0.value)));" }.joined()
-        // In der App startet die sachliche Karte statt des Teppichs, bis jemand etwas anderes wählt
-        skript += "localStorage.getItem('bahn-navi:welt') ?? localStorage.setItem('bahn-navi:welt', '{\"welt\":\"karte\"}');"
         if huelle { skript += "addEventListener('message', (e) => { if (e.source === window && e.data !== 'los') webkit.messageHandlers.huelle.postMessage(e.data); });" }
         if !stil.isEmpty { skript += "addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = \(Kern.json(stil)); document.head.append(s); });" }
         if !skript.isEmpty { k.userContentController.addUserScript(WKUserScript(source: skript, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
@@ -65,7 +63,7 @@ struct NetzAnsicht: UIViewRepresentable {
     func updateUIView(_ v: WKWebView, context: Context) {}
 }
 
-/// Reiter „Karte“: der Zug aus dem Bild gleich in 3D.
+/// Reiter „Karte“: alle Züge von oben, der eigene hervorgehoben. Antippen führt weiter in die 3D-Karte.
 struct KartenSeite: View {
     @Environment(Lager.self) private var lager
     @State private var seite: Netzseite?
@@ -73,15 +71,14 @@ struct KartenSeite: View {
     var body: some View {
         ZStack {
             Color.grund.ignoresSafeArea()
-            if let seite { NetzAnsicht(seite: seite).id(ObjectIdentifier(seite)).ignoresSafeArea() } else {
-                ContentUnavailableView("Noch kein Zug", systemImage: "tram", description: Text("Such dir unter „Fahren“ eine Strecke, dann siehst du deinen Zug hier auf der Karte."))
-            }
+            if let seite { NetzAnsicht(seite: seite).id(ObjectIdentifier(seite)).ignoresSafeArea() }
         }
         .onAppear(perform: laden).onChange(of: lager.zug?.tripId) { if lager.bereich == .karte { laden() } }
     }
     private func laden() {
-        guard let t = lager.zug?.tripId, t != trip else { return }
-        trip = t; seite = Netzseite("welt.html", ["trip": t], stil: "#info a { display: none }")
+        let t = lager.zug?.tripId
+        guard seite == nil || t != trip else { return }
+        trip = t; seite = Netzseite("karte.html", t.map { ["trip": $0] } ?? [:])
     }
 }
 

@@ -24,4 +24,20 @@ import XCTest
         XCTAssertTrue(app.staticTexts["1 geplant"].waitForExistence(timeout: 4))
         bild("5-sammlung")
     }
+
+    /// Die eingebetteten Seiten liegen im Paket und laufen. Ob Fahrdaten kommen, hängt am Netz und zeigt sich nur im Bild.
+    func testKarteUndLiveHilfe() {
+        continueAfterFailure = false
+        app.launchArguments = ["-beispiel"]
+        app.launch()
+        let karte = app.tabBars.buttons["Karte"]
+        XCTAssertTrue(karte.waitForExistence(timeout: 10)); karte.tap()
+        XCTAssertTrue(app.webViews.buttons["Regio"].waitForExistence(timeout: 20))
+        sleep(25); bild("6-karte")
+        app.tabBars.buttons["Fahren"].tap()
+        tippe("Fahrkarte drucken")
+        tippe("Live-Hilfe", 12)
+        XCTAssertTrue(app.webViews.staticTexts["Dein Ziel"].waitForExistence(timeout: 20))
+        sleep(4); bild("7-live-hilfe")
+    }
 }

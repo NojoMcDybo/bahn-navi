@@ -6,28 +6,28 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-title" content="Bahn-Navi">
-<meta name="theme-color" content="#11161c">
+<meta name="theme-color" content="#f2f2f7">
 <title>Bahn-Navi: Wo steige ich aus?</title>
 <link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://sgx.geodatenzentrum.de" crossorigin>
-<link rel="stylesheet" href="stil.css">
+<link rel="stylesheet" href="grund.css"><link rel="stylesheet" href="stil.css">
 </head>
 <body>
 <main>
   <header>
     <h1>Wo steige ich aus?</h1>
-    <a id="dreid" class="knopf" hidden>Strecke in 3D</a>
+    <a id="dreid" class="neben" hidden>In 3D</a>
   </header>
 
-  <section class="eingaben">
+  <section class="blatt eingaben">
     <div class="feld">
       <label for="zugsuche">Dein Zug</label>
       <div class="gewaehlt" id="zug" hidden><span></span><button type="button">Ändern</button></div>
       <div id="zugwahl">
         <input id="zugsuche" type="search" autocomplete="off" placeholder="Bahnhof, an dem du eingestiegen bist">
         <div class="reihe">
-          <button type="button" id="nah">Zug an meinem Standort</button>
-          <button type="button" id="beispiel">Verspäteten Beispielzug nehmen</button>
+          <button type="button" class="neben" id="nah">Zug an meinem Standort</button>
+          <button type="button" class="neben" id="beispiel">Verspäteten Beispielzug nehmen</button>
         </div>
       </div>
       <ul class="treffer" id="zugtreffer"></ul>
@@ -38,14 +38,14 @@
       <input id="zielsuche" type="search" autocomplete="off" placeholder="Bahnhof, Haltestelle oder Adresse">
       <ul class="treffer" id="zieltreffer"></ul>
     </div>
-    <label class="haken"><input type="checkbox" id="nurnah"> Weiter nur mit Nahverkehr (Deutschlandticket)</label>
+    <label class="zeile"><span>Nur Nahverkehr<small>Weiterfahrt mit dem Deutschlandticket</small></span><input type="checkbox" id="nurnah"></label>
   </section>
 
   <p id="meldung" role="alert" hidden></p>
-  <section id="tipp" aria-live="polite" aria-atomic="true" hidden></section>
+  <section id="tipp" class="tafel" aria-live="polite" aria-atomic="true" hidden></section>
   <section id="halte" hidden>
     <h2>Deine nächsten Halte</h2>
-    <ol id="liste"></ol>
+    <ol id="liste" class="blatt"></ol>
     <p class="klein" id="stand"></p>
   </section>
 

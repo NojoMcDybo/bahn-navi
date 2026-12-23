@@ -18,13 +18,13 @@ const WELTEN = {
   flach: { farben: 'teppich', haus3d: false, teppich: true, zeichen: 'knopf', r: 1000, himmel: '#ead6b8', bilder: 20 },
   holz: { farben: 'holz', haus3d: true, schienen3d: true, zeichen: 'wimpel', r: 1300, himmel: '#f3e3cb', schatten: true, nach: true, bilder: 30 },
   strecke: { farben: 'holz', haus3d: true, ab: 10, zeichen: 'figur', r: 1300, himmel: '#f6ead6', schatten: true, nach: true, bilder: 20 },
-  karte: { farben: 'karte', haus3d: true, r: 1300, himmel: '#dcebf7', schatten: true, nach: true, bilder: 30, ernst: true, zeichen: 'pfeil', spur: '#0a84ff', spurrand: '#0458b8' },
-  kartenacht: { farben: 'kartenacht', haus3d: true, r: 1300, himmel: '#16203c', schatten: true, nach: true, bilder: 30, ernst: true, zeichen: 'pfeil', spur: '#2f9bff', spurrand: '#0b4a94', dunkel: true },
+  karte: { farben: 'karte', haus3d: true, r: 1300, himmel: '#dcebf7', schatten: true, nach: true, bilder: 30, ernst: true, zeichen: 'pfeil', spur: '#1c1c1e', spurrand: '#000000' },
+  kartenacht: { farben: 'kartenacht', haus3d: true, r: 1300, himmel: '#16203c', schatten: true, nach: true, bilder: 30, ernst: true, zeichen: 'pfeil', spur: '#e9e9ee', spurrand: '#8a8a90', dunkel: true },
 };
-const wahl = { welt: 'teppich', blick: 'karte', licht: 'auto', stil: 'klar' };
+const wahl = { welt: 'karte', blick: 'karte', licht: 'auto', stil: 'klar' };
 try { Object.assign(wahl, JSON.parse(localStorage.getItem('bahn-navi:welt') ?? '{}')); } catch { /* Speicher gesperrt oder kaputt: Voreinstellung gilt */ }
 if (P.get('welt')) wahl.welt = P.get('welt');
-if (!(wahl.welt in WELTEN) || wahl.welt === 'kartenacht') wahl.welt = 'teppich';
+if (!(wahl.welt in WELTEN) || wahl.welt === 'kartenacht') wahl.welt = 'karte';
 let W = WELTEN[wahl.welt];
 /** Die Karte hat für die Nacht eigene Farben, die Spielzeugwelten werden nur abgedunkelt. */
 const passend = () => WELTEN[wahl.welt === 'karte' && sonnenstand() < -1 ? 'kartenacht' : wahl.welt];
@@ -213,7 +213,7 @@ const ZEICHEN = {
   knopf: { gross: 0.021, matt: true, teile: [[scheibe(1, 0.12), null], [new THREE.TorusGeometry(0.88, 0.12, 8, 36).rotateX(Math.PI / 2).translate(0, 0.12, 0), null], ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, z]) => [new THREE.CylinderGeometry(0.14, 0.14, 0.04, 14).translate(x * 0.26, 0.14, z * 0.26), '#6b4a2f']), [FADEN, '#fff7e6'], [FADEN, '#fff7e6']] },
 };
 function zeichenBauen(art, mode, eigen) {
-  const g = new THREE.Group(), { teile, matt } = ZEICHEN[art], eig = art === 'pfeil' ? (eigen ? '#0a84ff' : '#e5392b') : eigen ? '#ffc229' : mode === 'HIGHSPEED_RAIL' || mode === 'LONG_DISTANCE' ? '#f4f1ea' : FARBE[mode] ?? '#dddddd';
+  const g = new THREE.Group(), { teile, matt } = ZEICHEN[art], eig = art === 'pfeil' ? (eigen ? '#d70015' : '#1c1c1e') : eigen ? '#ffc229' : mode === 'HIGHSPEED_RAIL' || mode === 'LONG_DISTANCE' ? '#f4f1ea' : FARBE[mode] ?? '#dddddd';
   for (const [geo, farbe] of teile) { const f = farbe ?? eig, m = new THREE.Mesh(geo, matt ? new THREE.MeshBasicMaterial({ color: f }) : lambert('zug', { color: f })); m.castShadow = !matt; m.userData.farbe = new THREE.Color(f); if (geo === WELLE) Object.assign(m.material, { transparent: true, depthWrite: false }); g.add(m); }
   return g;
 }
@@ -356,7 +356,7 @@ function schildNeu(text, art) {
 const schildWeg = (x) => { x.e.remove(); schilder.delete(x); };
 const q3 = new THREE.Vector3();
 function schilderSetzen(b, h) {
-  const belegt = [...document.querySelectorAll('.tafel')].map((e) => { const k = e.getBoundingClientRect(); return [k.left, k.top, k.right, k.bottom]; }), neben = b < h && abstand() > fit.weit * 0.5; // hochkant läuft die ganze Strecke von oben nach unten, Namen stehen dann daneben
+  const belegt = [...document.querySelectorAll('#info, #steuer')].map((e) => { const k = e.getBoundingClientRect(); return [k.left, k.top, k.right, k.bottom]; }), neben = b < h && abstand() > fit.weit * 0.5; // hochkant läuft die ganze Strecke von oben nach unten, Namen stehen dann daneben
   for (const x of [...schilder].sort((a, c) => a.vorrang - c.vorrang)) {
     let da = x.show && !!x.position && !x.eigen && ((weit() && x.vorrang < 3) || Math.hypot(x.position.x, x.position.z) < radius() * (W.ernst ? 0.7 : 0.95));
     if (da) {
@@ -382,7 +382,7 @@ async function ichLaden() {
   const neu = fahrplan(trip); if (ich?.str.laenge === neu.str.laenge) neu.str = ich.str; // gleicher Weg: Gleislage behalten
   Object.assign(ich ??= { z: null }, { leg, ...neu });
   von = ich.plan[0].ab; bis = ich.plan.at(-1).an;
-  $('name').textContent = `${zugName(leg)} nach ${leg.headsign ?? leg.to.name}`;
+  $('name').textContent = `${zugName(leg)} nach ${ortsname(leg.headsign || leg.to.name)}`;
 }
 /** Den empfohlenen Anschluss aus der Ausstiegsliste als zweite Schiene laden. */
 async function anschlussLaden() {
@@ -583,8 +583,12 @@ if (BILD) {
   document.documentElement.classList.add('bild');
   addEventListener('message', (e) => { if (e.origin === location.origin && e.source === parent && e.data === 'los') { document.documentElement.classList.remove('bild'); if (BILD.seite) { BILD.seite = false; blicken(); setTimeout(() => { BILD.still = false; }, 2500); } // so lange rollt kein Teppich aus, er führe der Kamera durchs Bild
  } });
-  document.querySelector('#info a').textContent = 'Zurück zur Startseite';
+  document.querySelector('#info a').ariaLabel = 'Zurück zur Startseite';
   document.querySelector('#info a').onclick = (e) => { e.preventDefault(); parent.postMessage('zu', location.origin); };
+}
+if (P.get('zurueck') === 'karte') { // aus der Karte von oben gekommen
+  document.querySelector('#info a').ariaLabel = 'Zurück zu allen Zügen';
+  document.querySelector('#info a').onclick = (e) => { e.preventDefault(); location.replace(`karte.html?${new URLSearchParams({ ...(P.get('mein') && { trip: P.get('mein') }), ...(P.get('licht') && { licht: P.get('licht') }) })}`); };
 }
 const vonDerSeite = () => !!BILD?.seite && !W.ab && !mitfahren();
 /** Dem Rahmen melden, wo die Zugspitze im Bild steht, sobald die Karte liegt. */
@@ -654,7 +658,7 @@ function einrichten(sofort) {
   nach.uniforms.gemalt.value = wahl.stil === 'gemalt' && !W.ernst ? 1 : 0; nach.uniforms.weich.value = W.ernst ? 0 : 1;
   U.teppich.value = W.teppich ? 1 : 0; U.glas.value = W.ernst ? 0.3 : 1; zimmer.visible = !!W.teppich;
   sonne.color.set(W.ernst ? '#ffffff' : '#ffe6bd'); sonne.intensity = W.ernst ? 2.1 : 2.6; himmelslicht.groundColor.set(W.ernst ? '#dfe4ea' : '#e8cfa8'); himmelslicht.intensity = W.ernst ? 1.6 : 1.3;
-  TAGHG.set(W.himmel); sonne.castShadow = !!W.schatten; document.documentElement.classList.toggle('ernst', !!W.ernst);
+  TAGHG.set(W.himmel); sonne.castShadow = !!W.schatten;
   if (sofort) einpassen();
   if (sofort || vorher !== mitfahren() || (W.ab && abstand() < 9000)) blicken(sofort); else stufeWaehlen();
   if (wurf) wegeBauen();

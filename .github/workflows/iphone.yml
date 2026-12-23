@@ -6,7 +6,7 @@ on:
   push:
     branches: ['**']
     tags: ['testflight-*']
-    paths: ['ios/**', '*.js', 'welt.html', 'index.html', 'stil.css', '.github/workflows/iphone.yml']
+    paths: ['ios/**', '*.js', 'karte.html', 'welt.html', 'index.html', 'grund.css', 'stil.css', '.github/workflows/iphone.yml']
 permissions:
   contents: read
 concurrency:

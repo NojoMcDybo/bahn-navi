@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="icon-192.png">
+<title>Alle Züge von oben</title>
+<link rel="preconnect" href="https://sgx.geodatenzentrum.de" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<link rel="stylesheet" href="grund.css">
+<style>
+  html, body { height: 100%; overflow: hidden; } #bild { position: absolute; inset: 0; background: var(--grund); }
+  #kopf { position: absolute; z-index: 2; left: 16px; right: 16px; top: calc(var(--oben) + 8px); max-width: 420px; display: grid; gap: 8px; pointer-events: none; } #kopf > * { pointer-events: auto; }
+  #lage { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 20px; min-height: 56px; } #lage b { font-size: 20px; font-weight: 600; } #lage small { font-size: 13px; color: #b9b9be; text-align: right; }
+  #filter { border-radius: 24px; padding: 3px; } #filter button { min-height: 44px; border-radius: 21px; } #filter [aria-pressed=true] { background: var(--chip); color: var(--chiptext); }
+  #unten { position: absolute; z-index: 2; left: 16px; right: 16px; bottom: calc(var(--unten) + var(--fuss, 0px) + 40px); max-width: 420px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: end; pointer-events: none; } #unten > * { pointer-events: auto; }
+  #springen { display: grid; gap: 8px; } #springen button { width: 48px; height: 48px; }
+  #zug { width: 100%; padding: 14px 16px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; animation: hoch .45s var(--weich); } @keyframes hoch { from { translate: 0 60px; opacity: 0; } }
+  #zug > * { min-width: 0; } #zug > div:first-child { display: flex; align-items: center; gap: 12px; } #seite { flex: 1; min-width: 0; height: 34px; overflow: hidden; display: flex; justify-content: flex-end; border-bottom: 2px solid var(--strich); } #seite .zugbild { height: 32px; width: auto; stroke: none; align-self: end; }
+  #zug h1 { font-size: 20px; line-height: 25px; font-weight: 600; } #zug p { margin-top: 2px; } #zug p.klein { font-size: 13px; } #zug em { font-style: normal; color: var(--rottext); } #zug .haupt { min-height: 50px; } #mein { color: var(--rottext); font-size: 13px; font-weight: 600; }
+  #quellen { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(var(--unten) + var(--fuss, 0px) + 4px); text-align: center; font-size: 11px; color: var(--text); } #quellen span { display: inline-block; background: color-mix(in srgb, var(--grund) 80%, transparent); border-radius: 8px; padding: 1px 8px; }
+  @media (max-height: 500px) { #kopf, #unten { max-width: 340px; } #unten { left: auto; } }
+</style>
+</head>
+<body>
+<div id="bild" role="application" aria-label="Karte mit allen Zügen, die gerade fahren"></div>
+<div id="kopf">
+  <div class="tafel" id="lage" role="status"><b>Suche Züge …</b><small></small></div>
+  <div class="wahl glas" id="filter" role="group" aria-label="Welche Züge"><button type="button" value="" aria-pressed="true">Alle</button><button type="button" value="fern" aria-pressed="false">Fern</button><button type="button" value="regio" aria-pressed="false">Regio</button><button type="button" value="stadt" aria-pressed="false">Stadt</button></div>
+</div>
+<div id="unten">
+  <div id="springen">
+    <button type="button" class="rund" id="zumeinem" aria-label="Zu meinem Zug" hidden><svg viewBox="0 0 24 24"><rect x="6" y="3.500" width="12" height="14" rx="3.500"/><path d="M6 11h12M9 17.500L7 21M15 17.500l2 3.500M9.500 14.200h.01M14.500 14.200h.01"/></svg></button>
+    <button type="button" class="rund" id="deutschland" aria-label="Ganz Deutschland zeigen"><svg viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
+  </div>
+  <section class="glas" id="zug" aria-live="polite" hidden>
+    <div><div id="seite" aria-hidden="true"></div><button type="button" class="rund" id="zu" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div><span id="mein" hidden>Dein Zug</span><h1></h1><p id="halt"></p><p class="klein" id="art"></p></div>
+    <button type="button" class="haupt" id="dreid">In 3D ansehen</button>
+  </section>
+</div>
+<div id="quellen"><span>Karte © GeoBasis-DE / <a href="https://www.bkg.bund.de">BKG</a> 2026 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> (Daten verändert) · Fahrten <a href="https://transitous.org/sources/">Transitous</a>, <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></span></div>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
+<script type="module" src="karte.js"></script>
+</body>
+</html>

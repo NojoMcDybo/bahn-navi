@@ -1,18 +1,19 @@
 // Startseite im Browser: gleicher Aufbau, gleiche Zeiten und derselbe Rechenkern wie die iPhone-App (ios/BahnNavi/Fahren.swift).
 import * as api from './api.js';
 import { NAHVERKEHR } from './kern.js';
-import { uhr, dauer, merken, lesen, el } from './teile.js';
+import { uhr, dauer, merken, lesen, el, licht } from './teile.js';
 import { zugart, lackierung } from './zugarten.js';
 import { EBENEN, BREITE, ebeneZeichnen, zugZeichnen } from './zeichnung.js';
 import { verbindungen, treffer, laufend, weg, ortsname, stapel, sammeln, summe, zustand, zugDerKarte, minuten } from './ios/werkzeug/bruecke.js';
 
 const $ = (id) => document.getElementById(id), app = $('app'), wurzel = document.documentElement, P = new URLSearchParams(location.search);
-const RUHIG = matchMedia('(prefers-reduced-motion: reduce)'), DUNKEL = matchMedia('(prefers-color-scheme: dark)');
+const RUHIG = matchMedia('(prefers-reduced-motion: reduce)');
 const s = { von: lesen('von'), nach: lesen('ziel'), nurnah: lesen('nurnah') ?? false, art: 'jetzt', zeit: null, karten: [], karte: null, weiter: null, sammlung: lesen('sammlung') ?? [], sicht: 'strecken', zug: null, zugKarte: null };
 const tag = (t) => new Date(t).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
 const grund = (e) => (e instanceof TypeError ? 'Keine Verbindung zum Internet.' : e.name === 'TimeoutError' ? 'Der Fahrplandienst antwortet nicht.' : `${e.message}.`);
 const melde = (t) => { const m = document.querySelector('#formular .meldung'); m.textContent = t ?? ''; m.hidden = !t; const u = document.querySelector('#taten .meldung'); if (u) { u.textContent = t ?? ''; u.hidden = !t; } };
 /** Zeitlupe aus dem Testpult: alle Dauern mal z */
+const LICHT = P.get('licht') ? { licht: P.get('licht') } : {}; // gilt auch für die eingebetteten Seiten
 const zeitlupe = () => Number(getComputedStyle(wurzel).getPropertyValue('--z')) || 1, warte = (ms) => new Promise((ok) => setTimeout(ok, RUHIG.matches ? 0 : ms * zeitlupe())), ende = (a) => a.finished.catch(() => {});
 const bewege = (e, bilder, o) => e.animate(bilder, { fill: 'forwards', ...o, duration: RUHIG.matches ? 1 : o.duration * zeitlupe(), delay: RUHIG.matches ? 0 : (o.delay ?? 0) * zeitlupe() });
 const pult = (x) => { if (parent !== window) parent.postMessage({ pult: x }, location.origin); };
@@ -30,8 +31,8 @@ function messen() {
   for (const [k, v] of Object.entries(M)) wurzel.style.setProperty(`--${k}`, `${v}px`);
 }
 messen(); addEventListener('resize', messen); wurzel.messen = messen;
-const licht = () => { const n = P.get('licht') ? P.get('licht') === 'nacht' : DUNKEL.matches; wurzel.classList.toggle('nacht', n); document.querySelector('[name=theme-color]').content = n ? '#141416' : '#ffffff'; };
-licht(); DUNKEL.addEventListener('change', licht);
+const leisteFarbe = (n) => { document.querySelector('[name=theme-color]').content = n ? '#141416' : '#ffffff'; };
+leisteFarbe(licht(leisteFarbe));
 
 // ---------- Zeichnung ----------
 const ebenen = EBENEN.filter((e) => e.tempo <= 1).map((e) => { const w = el('div', { className: 'ebene' }); w.innerHTML = ebeneZeichnen(e); return { ...e, w }; }), zugEl = el('div', { id: 'zug' }), bodenEl = el('div', { className: 'boden' });
@@ -148,7 +149,7 @@ async function schliessen() {
   if (alt?.style.opacity !== '0' && alt) await ende(bewege(alt, [{ translate: '0 0' }, { translate: `0 -${alt.offsetHeight + 20}px` }], { duration: 250, easing: 'ease-in' }));
   if (!s.karte) { $('schacht').replaceChildren(); $('ausgabe').hidden = true; zugWaehlen(); }
 }
-function helfen(z, k) { merken('zug', { tripId: z.tripId, name: z.voll, richtung: z.richtung }); merken('ziel', k.nach); merken('plan', null); const d = $('hilfe'); d.querySelector('iframe')?.remove(); d.append(el('iframe', { src: 'index.html', title: 'Live-Hilfe' })); auf(d); }
+function helfen(z, k) { merken('zug', { tripId: z.tripId, name: z.voll, richtung: z.richtung }); merken('ziel', k.nach); merken('plan', null); const d = $('hilfe'); d.querySelector('iframe')?.remove(); d.append(el('iframe', { src: `index.html?${new URLSearchParams(LICHT)}`, title: 'Live-Hilfe' })); auf(d); }
 $('hilfe').addEventListener('close', () => $('hilfe').querySelector('iframe')?.remove());
 
 // ---------- Sammlung ----------
@@ -180,15 +181,14 @@ function alteZeigen(k) {
 }
 
 // ---------- Reiter ----------
-/** In der sachlichen Karte starten, bis jemand etwas anderes wählt. Im Rahmen des Testpults fehlen der 3D-Seite die Ränder für Insel und Balken. */
-if (!lesen('welt')) merken('welt', { welt: 'karte' });
-const einpassen = (f, extra = '') => f.addEventListener('load', () => { const r = getComputedStyle(wurzel), o = r.getPropertyValue('--rahmen-oben').trim(), u = r.getPropertyValue('--rahmen-unten').trim(); try { f.contentDocument.head.append(el('style', { textContent: `${o ? `#info{margin-top:${o}}#steuer,#quellen{margin-bottom:${u}}` : ''}${extra}` })); } catch { /* Seite schon wieder zu */ } });
+/** Eingebettete Seiten kennen die Ränder des Testpults und die Tableiste nicht. */
+const einpassen = (f, fuss) => f.addEventListener('load', () => { try { const r = f.contentDocument.documentElement.style, w = getComputedStyle(wurzel); for (const k of ['--rahmen-oben', '--rahmen-unten']) r.setProperty(k, w.getPropertyValue(k) || '0px'); r.setProperty('--fuss', fuss); } catch { /* Seite schon wieder zu */ } });
 function seiteZeigen(name) {
   if (name === app.dataset.seite) return; app.dataset.seite = name;
   for (const x of ['fahren', 'karte', 'sammlung']) $(x).hidden = x !== name;
   for (const b of $('reiter').children) if (b.value === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   $('karte').querySelector('iframe')?.remove(); // die 3D-Karte rechnet nur, solange man sie sieht
-  if (name === 'karte' && s.zug) { const f = el('iframe', { title: 'Dein Zug in 3D', src: `welt.html?${new URLSearchParams({ trip: s.zug.tripId })}` }); einpassen(f, `#info a{display:none}#steuer,#quellen{translate:var(--x,0) 0;margin-bottom:${76 + parseFloat(getComputedStyle(wurzel).getPropertyValue('--rahmen-unten') || 0)}px!important}#steuer{--x:-50%}`); $('karte').append(f); }
+  if (name === 'karte') { const f = el('iframe', { title: 'Alle Züge von oben', src: `karte.html?${new URLSearchParams({ ...(s.zugKarte && { trip: s.zug.tripId }), ...LICHT })}` }); einpassen(f, '76px'); $('karte').append(f); }
   if (name === 'sammlung') sammlungZeigen(); pausen();
 }
 $('reiter').onclick = (e) => { const b = e.target.closest('button'); if (b) seiteZeigen(b.value); };
@@ -198,8 +198,8 @@ let welt = null, klapper = [];
 async function oeffnen() {
   if (welt || !s.zug) return;
   const z = s.zug, k = s.zugKarte, f = k?.abschnitte.filter((a) => a.art === 'fahrt') ?? [], i = f.findIndex((a) => a.tripId === z.tripId), um = i < 0 ? null : f[i + 1], start = performance.now();
-  const rahmen = el('iframe', { id: 'welt', title: 'Dein Zug in 3D', src: `welt.html?${new URLSearchParams({ trip: z.tripId, bild: '1', je: (M.e * 16).toFixed(2), kopf: Math.round(M.w * 0.3), ...(k && z.ab && { zeit: z.ab }), ...(um && { halt: z.nach, um: um.tripId, von: um.von, nach: um.nach, linie: um.name }) })}` });
-  einpassen(rahmen); const ich = welt = { rahmen }; ich.bereit = new Promise((ok) => { ich.melden = ok; setTimeout(() => ok({}), 25000); });
+  const rahmen = el('iframe', { id: 'welt', title: 'Dein Zug in 3D', src: `welt.html?${new URLSearchParams({ trip: z.tripId, bild: '1', ...LICHT, je: (M.e * 16).toFixed(2), kopf: Math.round(M.w * 0.3), ...(k && z.ab && { zeit: z.ab }), ...(um && { halt: z.nach, um: um.tripId, von: um.von, nach: um.nach, linie: um.name }) })}` });
+  einpassen(rahmen, '0px'); const ich = welt = { rahmen }; ich.bereit = new Promise((ok) => { ich.melden = ok; setTimeout(() => ok({}), 25000); });
   $('buehne').before(rahmen); history.pushState({ welt: 1 }, ''); app.classList.add('gross'); $('warten').hidden = false; $('warten').children[0].textContent = z.name; $('warten').children[1].textContent = z.richtung ? `nach ${z.richtung}` : `nächster Halt ${z.naechster}`;
   bewege($('warten'), [{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: 300, fill: 'backwards' });
   const [da] = await Promise.all([ich.bereit, warte(1500)]); if (welt !== ich) return;

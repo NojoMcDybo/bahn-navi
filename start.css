@@ -1,17 +1,7 @@
-/* Startseite im selben Aufbau wie die iPhone-App (ios/BahnNavi/Fahren.swift). start.js setzt --e, --schiene, --kante. --z ist die Zeitlupe aus dem Testpult. */
-:root { --rot: #d70015; --rottext: #d70015; --grund: #f2f2f7; --blatt: #fff; --text: #000; --leise: #636368; --linie: #e5e5ea; --griff: #c9c9ce; --chip: #000; --chiptext: #fff;
-  --himmel: #fff; --e1: #e9e9ee; --e2: #d3d3d9; --e3: #a5a5ad; --e4: #5c5c63; --dach: #77777f; --fenster: #2c2c2e; --hausfenster: #eee; --strich: #0b0b0c; --boden: #0b0b0c; --rand: #111;
-  --oben: max(env(safe-area-inset-top), var(--rahmen-oben, 0px)); --unten: max(env(safe-area-inset-bottom), var(--rahmen-unten, 0px)); --leiste: calc(var(--unten) + 76px); --weich: cubic-bezier(.2,.85,.25,1); --z: 1; }
-.nacht { color-scheme: dark; --rottext: #ff6961; --grund: #000; --blatt: #1c1c1e; --text: #fff; --leise: #a0a0a7; --linie: #38383a; --griff: #48484a; --chip: #fff; --chiptext: #000;
-  --himmel: #141416; --e1: #252529; --e2: #37373d; --e3: #54545c; --e4: #2a2a2e; --dach: #45454c; --fenster: #ffe9b0; --hausfenster: #ffe9b0; --strich: #8a8a90; --rand: #8a8a8a; }
-* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; } [hidden] { display: none !important; }
+/* Startseite im selben Aufbau wie die iPhone-App (ios/BahnNavi/Fahren.swift). start.js setzt --e, --schiene, --kante. --z ist die Zeitlupe aus dem Testpult. Farben und Bausteine: grund.css. */
+:root { --leiste: calc(var(--unten) + 76px); }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--grund); }
-body { color: var(--text); font: 17px/1.29 -apple-system, "SF Pro Text", "Segoe UI Variable Text", system-ui, sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
-button, input { font: inherit; color: inherit; } button { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; touch-action: manipulation; } a { color: inherit; } ul { list-style: none; padding: 0; }
-:focus-visible { outline: 3px solid #0a6fe0; outline-offset: 2px; }
-svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; width: 22px; height: 22px; flex: none; }
 h1 { font: 700 34px/41px -apple-system, "SF Pro Display", "Segoe UI Variable Display", system-ui; }
-.klein { font-size: 12px; color: var(--leise); } .meldung { color: var(--rottext); font-size: 15px; text-align: center; } .leer { padding: 40vh 40px 0; text-align: center; color: var(--leise); }
 #app, .seite { position: fixed; inset: 0; overflow: hidden; } .seite { background: var(--grund); }
 
 /* Zug und Landschaft: Nullpunkt der Szene ist die Schiene */
@@ -25,9 +15,7 @@ h1 { font: 700 34px/41px -apple-system, "SF Pro Display", "Segoe UI Variable Dis
 #szene svg { stroke: none; } .ebenenbild { display: block; width: 100% !important; height: 100% !important; }
 #zug { width: 100%; } #zug .zugbild { position: absolute; top: calc(138.6 * var(--e)); left: calc(var(--w) * .8 - var(--l) * var(--e)); width: calc(var(--l) * var(--e)); height: calc(80 * var(--e)); overflow: visible; }
 .boden { position: absolute; left: -100vw; width: 400vw; top: 0; height: 200vh; background: var(--boden); }
-.e1 { fill: var(--e1); } .e2 { fill: var(--e2); } .e3 { fill: var(--e3); } .e4 { fill: var(--e4); } .dach { fill: var(--dach); } .hf { fill: var(--hausfenster); } .ro, .r { fill: var(--rot); } .w, .l { fill: #fff; } .s { fill: #111; } .b { fill: #161616; } .f { fill: var(--fenster); } .g { fill: #333; } .d { fill: #bdbdc2; } .t { fill: #dededf; }
-#szene .um { fill: none; stroke: var(--rand); stroke-width: .07; } #szene .rad { fill: #111; stroke: #777; stroke-width: .08; } #szene .bg { fill: none; stroke: var(--rand); stroke-width: .1; } #szene .mast { stroke: var(--strich); stroke-width: 1.5; fill: none; } #szene .draht { stroke: var(--strich); stroke-width: .6; fill: none; } .tafelzahl { font: 700 11px system-ui; text-anchor: middle; fill: #000; }
-.rotor { transform-origin: 0 0; animation: drehen 7s linear infinite; } .ruht .rotor { animation-play-state: paused; } @keyframes drehen { to { transform: rotate(360deg); } }
+.rotor { transform-origin: 0 0; animation: drehen 7s linear infinite; } .ruht .rotor { animation-play-state: paused; }
 #welt { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; z-index: 0; } .frei #buehne { visibility: hidden; }
 
 #fahren > h1 { position: absolute; z-index: 2; left: 20px; top: calc(var(--oben) + 4px); transition: opacity calc(.25s * var(--z)); } .druckt #fahren > h1, .gross #fahren > h1 { opacity: 0; }
@@ -42,12 +30,9 @@ h1 { font: 700 34px/41px -apple-system, "SF Pro Display", "Segoe UI Variable Dis
 #schlitz { position: absolute; z-index: 6; left: 28px; right: 28px; top: 10px; height: 8px; border-radius: 4px; background: var(--griff); transition: background calc(.3s * var(--z)); } .druckt #schlitz { background: #000; box-shadow: 0 0 0 1px #8884; }
 #formular { position: absolute; inset: 0; padding: 28px 16px calc(var(--leiste) + var(--hub) + 12px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; transition: opacity calc(.3s * var(--z)), translate calc(.5s * var(--z)) var(--weich); } #formular > * { flex: none; } .druckt #formular { opacity: 0; translate: 0 60px; visibility: hidden; transition: opacity calc(.3s * var(--z)), translate calc(.5s * var(--z)), visibility 0s calc(.3s * var(--z)); }
 #formular .klein { text-align: center; }
-.blatt { background: var(--blatt); border-radius: 26px; box-shadow: 0 4px 18px #0000000d; } .orte { position: relative; }
+.orte { position: relative; }
+#tausch { position: absolute; right: 16px; top: 42px; transition: rotate .3s; } #tausch.dreht { rotate: 180deg; }
 .ort { display: block; width: 100%; min-height: 64px; padding: 9px 76px 9px 20px; border-radius: 26px; } .ort small { display: block; font-size: 13px; color: var(--leise); } .ort b { display: block; font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ort.offen b { font-weight: 400; color: var(--leise); } #nach::before { content: ""; position: absolute; left: 20px; right: 76px; top: 64px; height: 1px; background: var(--linie); }
-.rund { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--blatt); box-shadow: 0 0 0 .5px #0000001a, 0 2px 12px #0002; } .nacht .rund { background: #2c2c2e; } #tausch { position: absolute; right: 16px; top: 42px; transition: rotate .3s; } #tausch.dreht { rotate: 180deg; }
-.zeile { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 20px; font-weight: 500; } .zeile > svg:first-child { color: var(--leise); } .zeile > span { flex: 1; } .zeile .pfeil { width: 16px; color: #a0a0a7; } .zeile small { display: block; font-weight: 400; font-size: 13px; color: var(--leise); }
-.haupt { display: grid; place-items: center; width: 100%; min-height: 54px; border-radius: 27px; background: var(--rot); color: #fff; font-weight: 600; transition: scale .2s, opacity .3s; } .haupt:active { scale: .97; } .haupt:disabled { opacity: .5; }
-.dreher { width: 20px; height: 20px; border-radius: 50%; border: 2.500px solid #fff6; border-top-color: #fff; animation: drehen .8s linear infinite; }
 #zuletzt { display: grid; gap: 12px; } #zuletzt button { min-height: 66px; padding: 9px 20px; } #zuletzt small { display: block; font-size: 13px; color: var(--leise); } #zuletzt b { font-weight: 600; }
 #ausgabe { position: absolute; z-index: 4; inset: 14px 0 0; overflow: hidden auto; scrollbar-width: none; } #schacht { padding-bottom: 260px; perspective: 900px; }
 #taten { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; padding: 24px 0 calc(var(--leiste) + 8px); background: linear-gradient(#0000, var(--grund) 25%); display: grid; gap: 8px; animation: da calc(.25s * var(--z)) ease-out; } @keyframes da { from { opacity: 0; } }
@@ -68,7 +53,6 @@ h1 { font: 700 34px/41px -apple-system, "SF Pro Display", "Segoe UI Variable Dis
 
 /* Sammlung */
 #sammlung { overflow-y: auto; padding: calc(var(--oben) + 4px) 16px calc(var(--leiste) + 16px); } #sammlung > * + * { margin-top: 16px; } #sammlung h1 { padding: 0 4px; } #summe, #tipp { padding: 0 4px; color: var(--leise); }
-.wahl { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: #7676801f; border-radius: 18px; padding: 2px; } .nacht .wahl { background: #7676803d; } .wahl button { height: 32px; min-height: 40px; border-radius: 16px; text-align: center; font-size: 15px; font-weight: 500; } .wahl [aria-pressed=true] { background: var(--blatt); box-shadow: 0 2px 8px #0002; } .nacht .wahl [aria-pressed=true] { background: #636366; }
 #abschnitte { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; } .mini { display: flex; flex-direction: column; width: 100%; aspect-ratio: 1.41421; padding: 13px 14px; border-radius: 18px; } .mini > span { display: flex; justify-content: space-between; font-size: 12px; color: var(--leise); white-space: nowrap; } .mini > span b { color: var(--rottext); font-weight: 600; } .mini strong { font-weight: 600; line-height: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .mini strong:nth-of-type(1) { margin-top: 4px; } .mini .sc { height: 18px; margin-top: auto; } .nacht .mini .sc { background: #fff; box-shadow: 0 0 0 4px #fff; border-radius: 1px; }
 #karte iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 
@@ -80,6 +64,5 @@ dialog { position: fixed; inset: auto 0 0; width: 100%; max-width: 560px; height
 dialog::backdrop { background: #0000; transition: background calc(.45s * var(--z)), overlay calc(.45s * var(--z)) allow-discrete, display calc(.45s * var(--z)) allow-discrete; } dialog[open]::backdrop { background: #0006; } @starting-style { dialog[open]::backdrop { background: #0000; } }
 dialog header { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 60px; background: var(--grund); } dialog header b { font-weight: 600; } dialog header button { min-height: 44px; color: var(--rottext); } dialog header > :last-child { justify-self: end; font-weight: 600; } dialog header > :first-child { justify-self: start; }
 #ortwahl input { width: 100%; height: 48px; border: 0; border-radius: 24px; padding: 0 20px; background: #7676801f; } #ortwahl ul { margin: 16px 0; background: var(--blatt); border-radius: 26px; overflow: hidden; } #ortwahl li + li { border-top: 1px solid var(--linie); margin-left: 20px; } #ortwahl li + li button { margin-left: -20px; width: calc(100% + 20px); } #ortwahl li button { width: 100%; min-height: 52px; padding: 8px 20px; display: flex; justify-content: space-between; align-items: center; gap: 12px; } #ortwahl li small { color: var(--leise); }
-#zeitwahl { height: auto; } #zeitwahl > * + * { margin-top: 12px; } #zeitwahl header + * { margin-top: 0; } #zeit { border: 0; background: none; min-height: 40px; } #nurnah { appearance: none; width: 64px; height: 28px; border-radius: 14px; background: #78788052; position: relative; transition: background .2s; flex: none; cursor: pointer; } #nurnah::after { content: ""; position: absolute; left: 2px; top: 2px; width: 38px; height: 24px; border-radius: 12px; background: #fff; transition: translate .25s var(--weich); box-shadow: 0 2px 6px #0003; } #nurnah:checked { background: var(--rot); } #nurnah:checked::after { translate: 22px 0; }
+#zeitwahl { height: auto; } #zeitwahl > * + * { margin-top: 12px; } #zeitwahl header + * { margin-top: 0; } #zeit { border: 0; background: none; min-height: 40px; }
 #hilfe { padding: 0; } #hilfe header { padding: 0 16px; } #hilfe iframe { display: block; width: 100%; height: calc(100% - 60px); border: 0; } #alte > div { padding: 12px 0 24px; } #alte .fk { --b: min(var(--w) - 60px, 313px); } #alte .haupt { max-width: 313px; margin: 0 auto; }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::backdrop { transition-duration: .01s !important; animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
