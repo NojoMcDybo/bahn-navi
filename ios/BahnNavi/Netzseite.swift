@@ -41,12 +41,14 @@ import WebKit
     /// Nicht im Datensparmodus. Geht etwas schief, lädt 3D wie sonst.
     static func vorwaermen(_ z: Abschnitt) async {
         guard let trip = z.tripId, !Beispiel.an, await NWPathMonitor().first(where: { _ in true })?.isConstrained == false else { return }
-        let seite = Netzseite("bib/lizenzen.txt") // irgendeine Seite aus dem Paket, die selbst nichts lädt
+        let seite = Netzseite("leer.html")
         while seite.ansicht.isLoading { do { try await Task.sleep(for: .milliseconds(50)) } catch { return } }
         _ = try? await seite.ansicht.callAsyncJavaScript("await (await import('/vorrat.js')).vorwaermen(trip, ab); return true", arguments: ["trip": trip, "ab": z.ab ?? 0], contentWorld: .page)
     }
     func js(_ text: String) { ansicht.evaluateJavaScript(text) }
 
+    /// Wird der Speicher knapp, beendet iOS ruhende Seiten. Ohne Neuladen bliebe die Karte danach leer.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
     /// Fremde Seiten (Quellen, Lizenzen) gehören in Safari, nicht in die App.
     func webView(_ webView: WKWebView, decidePolicyFor a: WKNavigationAction) async -> WKNavigationActionPolicy {
         if let u = a.request.url, u.scheme == "bahnnavi", a.targetFrame == nil { // eigener Link mit target=_blank: Die Seite darunter bleibt stehen

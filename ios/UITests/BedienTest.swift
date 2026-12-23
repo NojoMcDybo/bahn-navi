@@ -70,9 +70,9 @@ import XCTest
         zug.tap()
         // Den Namen setzt welt.js, also laufen three.js und die Kachelleser
         XCTAssertTrue(app.webViews.descendants(matching: .any)["Zurück zur Startseite"].firstMatch.waitForExistence(timeout: 40))
-        sleep(15); bild("11-3d")
-        for name in ["Ansicht", "Tag", "Ansicht"] { app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch.tap() }
-        sleep(12); bild("11b-3d-tag"); sleep(40); bild("11c-3d-spaeter")
+        sleep(30); bild("11-3d") // der Simulator lädt 3D langsam
+        for name in ["Ansicht", "Tag", "Fertig"] { app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch.tap() }
+        sleep(12); bild("11b-3d-tag"); sleep(30); bild("11c-3d-spaeter")
     }
 
     /// Die eingebetteten Seiten liegen im Paket und laufen. Ob Fahrdaten kommen, hängt am Netz und zeigt sich nur im Bild.
@@ -96,6 +96,8 @@ import XCTest
         XCTAssertTrue(app.navigationBars["Lizenzen"].waitForExistence(timeout: 5)); sleep(1); bild("6c-lizenzen")
         tippe("Fertig"); XCTAssertTrue(app.navigationBars["Lizenzen"].waitForNonExistence(timeout: 5))
         XCTAssertEqual(feld.value as? String, "ICE", "die Karte darunter bleibt stehen")
+        app.tabBars.buttons["Fahren"].tap(); XCTAssertTrue(app.buttons["Fahrplan drucken"].waitForExistence(timeout: 5)); karte.tap()
+        XCTAssertTrue(feld.waitForExistence(timeout: 5)); XCTAssertEqual(feld.value as? String, "ICE", "beim Reiterwechsel lädt die Karte nicht neu"); bild("6d-zurueck")
         app.tabBars.buttons["Fahren"].tap()
         tippe("Fahrplan drucken")
         tippe("Live-Hilfe", 12)

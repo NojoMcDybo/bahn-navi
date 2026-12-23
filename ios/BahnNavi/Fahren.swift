@@ -50,7 +50,7 @@ struct Fahren: View {
             let m = Mass(g: CGSize(width: aussen.size.width + i.leading + i.trailing, height: aussen.size.height + i.top + i.bottom), oben: i.top, unten: i.bottom)
             let kante = (stufe == .zu ? m.ruhe - (gezeigt == nil ? 0 : m.hub) + m.leiste : m.g.height + 40)
             ZStack(alignment: .top) {
-                if let welt { NetzAnsicht(seite: welt).opacity(stufe == .gefaltet || stufe == .frei ? 1 : 0).accessibilityHidden(stufe != .frei) }
+                if let welt { NetzAnsicht(seite: welt).frame(width: m.g.width, height: m.g.height).opacity(stufe == .gefaltet || stufe == .frei ? 1 : 0).accessibilityHidden(stufe != .frei) }
                 Landschaft(lage: lage(m), zug: bild, ruhe: m.ruhe, laeuft: phase == .active && !ruhig && stufe != .frei && lager.bereich == .fahren && blatt == nil && hilfe == nil)
                     .allowsHitTesting(stufe != .frei).accessibilityHidden(true)
                 Text("Wohin?").font(.largeTitle.bold()).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, m.oben + 4)
@@ -330,6 +330,8 @@ struct Abfahrtsrad: View {
     @State private var rolle: ScrollPosition
     /// Stellung in Stufen: 1,5 liegt zwischen der zweiten und der dritten Abfahrt
     @State private var y: Double
+    /// Die nächste Stellung kommt vom Antippen, dann dreht sich die Scheibe weich dorthin
+    @State private var springt = false
     nonisolated static let r = 145.0, stufe = 56.0, winkel = 28.0
 
     init(start: Int) { _y = State(initialValue: Double(start)); _rolle = State(initialValue: ScrollPosition(y: Double(start) * Self.stufe)) }
@@ -346,9 +348,12 @@ struct Abfahrtsrad: View {
             VStack(spacing: 0) { ForEach(lager.karten) { _ in Color.clear.frame(height: Self.stufe) } }.padding(.vertical, Self.r - Self.stufe / 2)
         }
         .scrollIndicators(.hidden).scrollTargetBehavior(Rasten()).scrollPosition($rolle)
-        .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y / Self.stufe } action: { _, neu in y = neu }
+        .onScrollGeometryChange(for: Double.self) { $0.contentOffset.y / Self.stufe } action: { _, neu in
+            withAnimation(springt && !ruhig ? .smooth(duration: 0.35) : nil) { y = neu }
+            springt = false
+        }
         .onTapGesture { p in tippen(Self.getippt(p, y)) }
-        .background(alignment: .leading) { scheibe }
+        .background(alignment: .leading) { Scheibe(y: y, karten: lager.karten) }
         .frame(height: 2 * Self.r)
         .onChange(of: y) { lager.verweilen(auf: gewaehlt) }
         .onChange(of: mitte) { if mitte >= lager.karten.count - 2 { Task { await lager.spaeter() } } }
@@ -360,8 +365,8 @@ struct Abfahrtsrad: View {
         .accessibilityAction { tippen(mitte) }
     }
     private func hin(_ i: Int) {
-        guard lager.karten.indices.contains(i) else { return }
-        withAnimation(ruhig ? nil : .smooth(duration: 0.35)) { rolle.scrollTo(y: Double(i) * Self.stufe) }
+        guard lager.karten.indices.contains(i), y != Double(i) else { return }
+        springt = true; rolle.scrollTo(y: Double(i) * Self.stufe)
     }
     /// Eine andere Zeit dreht sich in die Mitte, die gewählte wird sofort gedruckt
     private func tippen(_ i: Int) {
@@ -370,31 +375,6 @@ struct Abfahrtsrad: View {
     }
     private func ansage(_ x: Karte) -> String {
         [uhr(x.ab), x.spaetAb > 0 ? "\(x.spaetAb) Minuten verspätet" : nil, dauer(minuten(x.an, x.ab)), x.umstiege == 0 ? "ohne Umstieg" : x.umstiege == 1 ? "1 Umstieg" : "\(x.umstiege) Umstiege"].compactMap { $0 }.joined(separator: ", ")
-    }
-
-    private var scheibe: some View {
-        ZStack {
-            Circle().fill(Color(hell: 0xFFFFFF, dunkel: 0x2C2C2E).shadow(.drop(color: .black.opacity(0.18), radius: 14, y: 8)))
-            Circle().strokeBorder(Color.primary.opacity(0.13), lineWidth: 0.5)
-            Circle().inset(by: 4).stroke(Color(hell: 0xC9C9CE, dunkel: 0x48484A), style: StrokeStyle(lineWidth: 4, dash: [2, 11.3])).rotationEffect(.degrees(y * Self.winkel))
-            RoundedRectangle(cornerRadius: 15).fill(Color.primary).frame(width: 63, height: 42).padding(.leading, 8).frame(maxWidth: .infinity, alignment: .leading)
-            // Nach einer Umdrehung lägen sonst zwei Zeiten übereinander
-            ForEach(Array(lager.karten.enumerated()).filter { abs(Double($0.offset) - y) < 5 }, id: \.element.id) { i, x in
-                zeit(x, i == mitte).padding(.leading, 8).frame(maxWidth: .infinity, alignment: .leading).rotationEffect(.degrees((y - Double(i)) * Self.winkel))
-            }
-        }
-        .frame(width: 2 * Self.r, height: 2 * Self.r)
-    }
-    private func zeit(_ x: Karte, _ an: Bool) -> some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 1) {
-                Text(uhr(x.ab)).font(.system(size: 17, weight: .semibold))
-                if x.spaetAb > 0 { Text("+\(x.spaetAb)").font(.system(size: 10, weight: .semibold)).foregroundStyle(an ? Color(hell: 0xFF8A80, dunkel: 0xD70015) : .rotText) }
-            }.offset(y: an ? 0 : 7)
-            Text(dauer(minuten(x.an, x.ab))).font(.system(size: 11)).opacity(an ? 1 : 0)
-        }
-        .lineLimit(1).minimumScaleFactor(0.7).monospacedDigit().foregroundStyle(an ? Color(uiColor: .systemBackground) : .primary)
-        .frame(width: 63, height: 44).animation(.easeOut(duration: 0.15), value: an)
     }
 
     /// Hält immer genau auf einer Zeit
@@ -408,5 +388,37 @@ struct Abfahrtsrad: View {
             let weg = !phase.isIdentity && !ruhig
             content.rotationEffect(.degrees(weg ? 60 : 0), anchor: UnitPoint(x: Abfahrtsrad.r / breite, y: 0.5)).offset(x: weg ? 130 : 0).opacity(phase.isIdentity ? 1 : 0)
         }
+    }
+}
+/// Das Bild der Scheibe. Eigene Ansicht, damit SwiftUI beim Antippen jede Zwischenstellung zeichnet.
+private struct Scheibe: View, Animatable {
+    var y: Double
+    let karten: [Karte]
+    var animatableData: Double { get { y } set { y = newValue } }
+
+    var body: some View {
+        let r = Abfahrtsrad.r, winkel = Abfahrtsrad.winkel, mitte = Abfahrtsrad.stelle(y, karten.count)
+        return ZStack {
+            Circle().fill(Color(hell: 0xFFFFFF, dunkel: 0x2C2C2E).shadow(.drop(color: .black.opacity(0.18), radius: 14, y: 8)))
+            Circle().strokeBorder(Color.primary.opacity(0.13), lineWidth: 0.5)
+            Circle().inset(by: 4).stroke(Color(hell: 0xC9C9CE, dunkel: 0x48484A), style: StrokeStyle(lineWidth: 4, dash: [2, 11.3])).rotationEffect(.degrees(y * winkel))
+            RoundedRectangle(cornerRadius: 15).fill(Color.primary).frame(width: 63, height: 42).padding(.leading, 8).frame(maxWidth: .infinity, alignment: .leading)
+            // Nach einer Umdrehung lägen sonst zwei Zeiten übereinander
+            ForEach(Array(karten.enumerated()).filter { abs(Double($0.offset) - y) < 5 }, id: \.element.id) { i, x in
+                zeit(x, i == mitte).padding(.leading, 8).frame(maxWidth: .infinity, alignment: .leading).rotationEffect(.degrees((y - Double(i)) * winkel))
+            }
+        }
+        .frame(width: 2 * r, height: 2 * r)
+    }
+    private func zeit(_ x: Karte, _ an: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(uhr(x.ab)).font(.system(size: 17, weight: .semibold))
+                if x.spaetAb > 0 { Text("+\(x.spaetAb)").font(.system(size: 10, weight: .semibold)).foregroundStyle(an ? Color(hell: 0xFF8A80, dunkel: 0xD70015) : .rotText) }
+            }.offset(y: an ? 0 : 7)
+            Text(dauer(minuten(x.an, x.ab))).font(.system(size: 11)).opacity(an ? 1 : 0)
+        }
+        .lineLimit(1).minimumScaleFactor(0.7).monospacedDigit().foregroundStyle(an ? Color(uiColor: .systemBackground) : .primary)
+        .padding(.horizontal, 3).frame(width: 63, height: 44).animation(.easeOut(duration: 0.15), value: an)
     }
 }

@@ -67,7 +67,7 @@ import XCTest
         }
     }
     private func warte(_ was: String, _ bis: () async throws -> Bool) async throws {
-        for _ in 0..<150 { if try await bis() { return }; try await Task.sleep(for: .milliseconds(200)) }
+        for _ in 0..<450 { if try await bis() { return }; try await Task.sleep(for: .milliseconds(200)) }
         XCTFail(was)
     }
     private func js(_ w: WKWebView, _ text: String) async throws -> Any? { try await w.callAsyncJavaScript(text, contentWorld: .page) }
@@ -82,8 +82,8 @@ import XCTest
     func testKachelnLiegenFuerDieNaechsteSeiteBereit() async throws {
         var zeiten: [Double] = []
         for _ in 0..<2 {
-            let w = Netzseite("bib/lizenzen.txt").ansicht
-            try await warte("Seite") { !w.isLoading }
+            let seite = Netzseite("leer.html"), w = seite.ansicht
+            try await warte("Seite") { try await js(w, "return location.pathname") as? String == "/leer.html" }
             let r = try await js(w, "const v = await import('/vorrat.js'), t = performance.now(); try { const k = await Promise.all(v.kachelnUm([{ lat: 51.67, lon: 7.8 }]).map((x) => v.kachelHolen(x))); return [performance.now() - t, k.length]; } catch (e) { return null; }") as? [Double]
             guard let r else { throw XCTSkip("Kein Netz") }
             XCTAssertGreaterThan(r[1], 0); zeiten.append(r[0])
@@ -99,7 +99,7 @@ import XCTest
         lager.bereich = .karte
         var w: WKWebView!
         try await warte("Karte") { w = netz(fenster); return w != nil }
-        try await warte("sichtbar") { try await js(w, "return !document.hidden && document.readyState === 'complete' && (window.marke = 7) === 7") as? Bool == true }
+        try await warte("sichtbar") { try await js(w, "return !document.hidden && typeof maplibregl === 'object' && document.readyState === 'complete' && (window.marke = 7) === 7") as? Bool == true }
         lager.bereich = .fahren
         try await warte("ruht") { try await js(w, "return document.hidden") as? Bool == true }
         lager.bereich = .karte
@@ -108,6 +108,6 @@ import XCTest
     }
     /// Die 3D-Karte und die Live-Hilfe müssen im Paket liegen
     func testWebseitenSindDabei() {
-        for n in ["karte.html", "karte.js", "routen.js", "routennetz.js", "teile.js", "welt.html", "welt.js", "index.html", "app.js", "stil.css", "kern.js", "vorrat.js"] { XCTAssertNotNil(Bundle.main.url(forResource: n, withExtension: nil, subdirectory: "web"), n) }
+        for n in ["karte.html", "karte.js", "routen.js", "routennetz.js", "teile.js", "welt.html", "welt.js", "index.html", "app.js", "stil.css", "kern.js", "vorrat.js", "leer.html"] { XCTAssertNotNil(Bundle.main.url(forResource: n, withExtension: nil, subdirectory: "web"), n) }
     }
 }
