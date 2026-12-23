@@ -1,6 +1,6 @@
 # Bahn-Navi (Prototyp)
 
-Privates, nicht kommerzielles Projekt. Code unter MIT-Lizenz, Kontakt über die Issues dieses Repositorys.
+Privates, nicht kommerzielles Projekt. © 2026 NojoMcDybo. Code unter der [GNU GPL, nur Version 3](LICENSE) (GPL-3.0-only); Stände bis einschließlich `55efe33` stehen unter MIT. Kontakt über die Issues dieses Repositorys.
 
 Zwei Seiten ohne Build-Schritt:
 
