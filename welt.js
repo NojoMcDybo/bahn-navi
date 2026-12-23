@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from './bib/RoundedBoxGeometry.js';
 import { zuege, fahrtHolen } from './api.js';
-import { kurz, ortsname, echtzeitVerloren, fahrplan, meterZurZeit, punktBei, strecke, polylinie, zugName, minuten, sonnenhoehe, umsteigeText, verbinden } from './kern.js';
+import { kurz, ortsname as ohneBahnhof, echtzeitVerloren, fahrplan, meterZurZeit, punktBei, strecke, polylinie, zugName, minuten, sonnenhoehe, umsteigeText, verbinden } from './kern.js';
 import { kachelDaten, kachelBauen, schienen, gleisabstand, Haufen, FARBEN, PROFIL } from './kacheln.js';
 import { PROBE, versatz, beruehren } from './gleise.js';
 import { zugart, zugText, lackierung } from './zugarten.js';
 import { wagenForm, wagenBild } from './zuege3d.js';
 
+const ortsname = (n) => ohneBahnhof(n) || n; // shortcut: Stuttgart heißt in den Daten nur „Hauptbahnhof“, beim nächsten Umbau der App in kern.js beheben
 const $ = (id) => document.getElementById(id), P = new URLSearchParams(location.search), tripId = P.get('trip');
 const uhr = (t, sek) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', ...(sek && { second: '2-digit' }) });
 const klemme = THREE.MathUtils.clamp, weich = THREE.MathUtils.smoothstep;
@@ -21,14 +22,14 @@ const WELTEN = {
   karte: { farben: 'karte', haus3d: true, r: 1300, himmel: '#dcebf7', schatten: true, nach: true, bilder: 30, ernst: true, zeichen: 'pfeil', spur: '#1c1c1e', spurrand: '#000000' },
   kartenacht: { farben: 'kartenacht', haus3d: true, r: 1300, himmel: '#16203c', schatten: true, nach: true, bilder: 30, ernst: true, zeichen: 'pfeil', spur: '#e9e9ee', spurrand: '#8a8a90', dunkel: true },
 };
-const wahl = { welt: 'karte', blick: 'karte', licht: 'auto', stil: 'klar' };
+const wahl = { welt: 'karte', blick: 'karte', licht: 'auto' };
 try { Object.assign(wahl, JSON.parse(localStorage.getItem('bahn-navi:welt') ?? '{}')); } catch { /* Speicher gesperrt oder kaputt: Voreinstellung gilt */ }
 if (P.get('welt')) wahl.welt = P.get('welt');
 if (!(wahl.welt in WELTEN) || wahl.welt === 'kartenacht') wahl.welt = 'karte';
 let W = WELTEN[wahl.welt];
 /** Die Karte hat für die Nacht eigene Farben, die Spielzeugwelten werden nur abgedunkelt. */
-const passend = () => WELTEN[wahl.welt === 'karte' && sonnenstand() < -1 ? 'kartenacht' : wahl.welt];
-const mitfahren = () => wahl.blick === 'mit' && !W.ab && wahl.welt !== 'flach';
+const passend = () => { const w = BILD?.seite && WELTEN[wahl.welt].ab ? 'karte' : wahl.welt; return WELTEN[w === 'karte' && sonnenstand() < -1 ? 'kartenacht' : w]; }; // die Welt „Strecke“ kennt keine Nähe, von der Seite hilft die Karte aus
+const mitfahren = () => wahl.blick === 'mit' && !BILD?.seite && !W.ab && wahl.welt !== 'flach';
 // Kartenstufen: Jede zeigt viermal so viel wie die davor. Beim Zoomen wechselt die Stufe, der Blick bleibt derselbe.
 const STUFEN = [14, 12, 10, 8, 6], je = (l) => 2 ** (14 - l);
 let stufe = 14;
@@ -42,7 +43,7 @@ const ort = (q) => { const [x, y] = merc(q), n = 2 ** stufe * S; return [x * n, 
 let fokus = [0, 0];
 
 // ---------- Bild ----------
-const r = new THREE.WebGLRenderer({ canvas: $('bild'), antialias: true });
+const r = new THREE.WebGLRenderer({ canvas: $('bild'), antialias: true, alpha: true }); // durchsichtig wird nur die Scheibe im Führerstand
 r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
 const szene = new THREE.Scene(), kam = new THREE.PerspectiveCamera(34, 1, 4, 14000), HG = new THREE.Color();
 szene.background = HG;
@@ -284,7 +285,7 @@ function zugBauen(name, mode, eigen, angaben = {}) {
 const zugWeg = (z) => { schildWeg(z.schild); z.schein.geometry.dispose(); szene.remove(z.g); };
 const zugZeigen = (z, ja) => { z.g.visible = z.schild.show = ja; };
 /** Maßstab der Züge: längs, hoch, quer. Er hängt nie vom Zoom ab, von weitem übernimmt das Zeichen. Spielzeug ist kürzer und dicker, passt aber noch neben ein Nachbargleis. */
-const massstab = () => (W.ernst ? [1, 1.2, 1.2] : [0.78, 1.55, 1.5]);
+const massstab = () => { const z = W.ernst ? [1, 1.2, 1.2] : [0.78, 1.55, 1.5], s = seite(); return s ? z.map((x) => x + (1 - x) * s) : z; }; // von der Seite echte Maße, genau wie die Zeichnung
 /** Wo die Wagen eines Zuges stehen, dessen Mitte bei Meter m ist. */
 function aufstellen(z, str, m) {
   const reihe = W.ernst ? z.wagen : z.spiel, [mx, , mz] = massstab(), ganz = reihe.reduce((s, k) => s + k.userData.l, 0) * mx, vorn = klemme(m + ganz / 2, Math.min(ganz, str.laenge), str.laenge);
@@ -381,7 +382,7 @@ async function ichLaden() {
   if (echtzeitVerloren(leg, ich?.leg.realTime)) return; // letzten Stand behalten
   const neu = fahrplan(trip); if (ich?.str.laenge === neu.str.laenge) neu.str = ich.str; // gleicher Weg: Gleislage behalten
   Object.assign(ich ??= { z: null }, { leg, ...neu });
-  von = ich.plan[0].ab; bis = ich.plan.at(-1).an;
+  von = ich.plan[0].ab; bis = ich.plan.at(-1).an; leisteBauen();
   $('name').textContent = `${zugName(leg)} nach ${ortsname(leg.headsign || leg.to.name)}`;
 }
 /** Den empfohlenen Anschluss aus der Ausstiegsliste als zweite Schiene laden. */
@@ -562,6 +563,7 @@ function stufeWaehlen() {
   stufe = neu; kopf.weit = m / meterJe(); wegeBauen();
 }
 function zoomen(f) {
+  if (BILD?.flug || raus) return;
   kopf.hin = null; angefasst = performance.now();
   if (mitfahren() && kopf.weit * f > 900) { wahl.blick = 'karte'; gierUmrechnen(); knoepfe(); } // weiter raus geht es von oben
   kopf.weit = klemme(abstand() * f, W.ab ? 9000 : W.ernst ? 45 : 90, Math.max(fit.weit * 1.6, 20000)) / meterJe(); stufeWaehlen();
@@ -569,7 +571,7 @@ function zoomen(f) {
 const finger = new Map(), spanne = () => { const [a, b] = [...finger.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }, bild = r.domElement;
 bild.addEventListener('pointerdown', (e) => { finger.set(e.pointerId, [e.clientX, e.clientY]); bild.setPointerCapture(e.pointerId); });
 bild.addEventListener('pointermove', (e) => {
-  const alt = finger.get(e.pointerId); if (!alt) return;
+  const alt = finger.get(e.pointerId); if (!alt || BILD?.flug || raus) return;
   const vorher = finger.size === 2 ? spanne() : 0; finger.set(e.pointerId, [e.clientX, e.clientY]);
   if (vorher) return zoomen(vorher / Math.max(spanne(), 1));
   kopf.hin = null; angefasst = performance.now();
@@ -577,12 +579,28 @@ bild.addEventListener('pointermove', (e) => {
 });
 for (const n of ['pointerup', 'pointercancel']) bild.addEventListener(n, (e) => finger.delete(e.pointerId));
 bild.addEventListener('wheel', (e) => { e.preventDefault(); zoomen(Math.exp(e.deltaY * 0.001)); }, { passive: false });
-// Übergabe aus der gezeichneten Startseite: Der Zug steht zuerst genau von der Seite im Bild, so groß wie in der Zeichnung. Dann schwenkt die Kamera hoch.
-const BILD = P.get('bild') && (parent !== window || window.webkit?.messageHandlers?.huelle) ? { je: klemme(Number(P.get('je')) || 10, 4, 60), kopf: Number(P.get('kopf')) || 0, seite: true, seit: 0, still: true } : null;
+// Übergabe aus der Startseite: Der Zug steht zuerst genau von der Seite im Bild, an derselben Stelle und so groß wie in der Zeichnung. Dann schwenkt die Kamera hoch.
+// je: Punkte je Meter, kopf: Zugspitze rechts der Mitte, y: Höhe der Schiene im Bild, hoch: nur so viele Punkte von oben zeichnen (0 = alles), auge: Augenhöhe in Metern
+const BILD = P.get('bild') && (parent !== window || window.webkit?.messageHandlers?.huelle) ? { seite: true, seit: 0, still: true, flug: null, ruht: false, augeIst: 2.2 } : null;
+const zahl = (x, sonst) => (Number.isFinite(Number(x ?? NaN)) ? Number(x) : sonst), stellen = (o) => Object.assign(BILD, { je: klemme(zahl(o.je, 10), 4, 60), kopf: zahl(o.kopf, 0), y: zahl(o.y, 0), hoch: zahl(o.hoch, 0), auge: klemme(zahl(o.auge, 2.2), 1, 30) });
+const vonDerSeite = () => !!BILD?.seite, seite = () => (vonDerSeite() ? 1 : BILD?.flug ? 1 - BILD.flug.e : 0); // 1 von der Seite, 0 frei, dazwischen schwenkt die Kamera
+function losfahren(dauer = 1.3) {
+  if (!BILD.seite || !ich?.z) return;
+  const vor = { gier: kopf.gier, nick: kopf.nick, weit: abstand() }; Object.assign(BILD, { seite: false, hoch: 0, ruht: false, flug: { e: 0, t: 0, dauer, von: vor } });
+  if (W !== passend()) einrichten(); const alt = kopf.gier; blicken(); BILD.flug.von.gier += kopf.gier - alt; BILD.flug.hin = kopf.hin; kopf.hin = null; // blicken rechnet die Drehung beim Mitfahren um
+  setTimeout(() => { BILD.still = false; }, 2500); // so lange rollt kein Teppich aus, er führe der Kamera durchs Bild
+  setTimeout(() => import('./cockpit.js').catch(() => {}), 1500); // der Rückweg soll nicht warten müssen
+}
 if (BILD) {
-  document.documentElement.classList.add('bild');
-  addEventListener('message', (e) => { if (e.origin === location.origin && e.source === parent && e.data === 'los') { document.documentElement.classList.remove('bild'); if (BILD.seite) { BILD.seite = false; blicken(); setTimeout(() => { BILD.still = false; }, 2500); } // so lange rollt kein Teppich aus, er führe der Kamera durchs Bild
- } });
+  stellen(Object.fromEntries(P)); document.documentElement.classList.add('bild');
+  addEventListener('message', ({ origin, source, data: d }) => {
+    if (origin !== location.origin || source !== parent) return;
+    if (d === 'los' || d?.los) { document.documentElement.classList.remove('bild'); losfahren(d.los); }
+    else if (d?.cockpit) ausfahren(d.cockpit);
+    else if (d?.seite) { raus = null; Object.assign(BILD, { seite: true, still: true, flug: null, gemeldet: false, seit: 0, start: undefined, augeIst: 2.2 }); stellen(d.seite); document.documentElement.classList.remove('raus'); document.documentElement.classList.add('bild'); $('jetzt').click(); }
+    else if (d?.stellen) stellen({ ...BILD, ...d.stellen });
+    else if (d?.ruht !== undefined) BILD.ruht = d.ruht;
+  });
   document.querySelector('#info a').ariaLabel = 'Zurück zur Startseite';
   document.querySelector('#info a').onclick = (e) => { e.preventDefault(); parent.postMessage('zu', location.origin); };
 }
@@ -590,44 +608,85 @@ if (P.get('zurueck') === 'karte') { // aus der Karte von oben gekommen
   document.querySelector('#info a').ariaLabel = 'Zurück zu allen Zügen';
   document.querySelector('#info a').onclick = (e) => { e.preventDefault(); location.replace(`karte.html?${new URLSearchParams({ ...(P.get('mein') && { trip: P.get('mein') }), ...(P.get('licht') && { licht: P.get('licht') }) })}`); };
 }
-const vonDerSeite = () => !!BILD?.seite && !W.ab && !mitfahren();
 /** Dem Rahmen melden, wo die Zugspitze im Bild steht, sobald die Karte liegt. */
 function bereitMelden(jetzt, m) {
   if (!BILD?.seite || BILD.gemeldet) return;
   BILD.start ??= jetzt; const k = kacheln.get(`${stufe}/${Math.floor(fokus[0] / S)}/${Math.floor(fokus[1] / S)}`);
   if (jetzt - BILD.start < 15000) { if (!k || !liegt(k)) return; BILD.seit ||= jetzt; if (jetzt - BILD.seit < (laden ? 2500 : 400)) return; } // die Kachel unter dem Zug reicht, den Rest verdeckt noch die Zeichnung
-  BILD.gemeldet = true;
-  const { vorn } = aufstellen(ich.z, ich.str, m), q = gleisLage(ich.str, vorn), v = new THREE.Vector3(q.x - fokus[0], 0, q.y - fokus[1]).project(kam);
-  parent.postMessage({ bereit: true, ...(vonDerSeite() && { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }) }, location.origin);
+  BILD.gemeldet = true; const n = kam.position.clone().setY(0).setLength(WAND);
+  const { vorn } = aufstellen(ich.z, ich.str, m), q = gleisLage(ich.str, vorn), v = new THREE.Vector3(q.x - fokus[0] + n.x, SCHIENE, q.y - fokus[1] + n.z).project(kam);
+  parent.postMessage({ bereit: true, nacht: document.documentElement.classList.contains('nacht'), x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * (BILD.hoch || innerHeight) }, location.origin);
 }
+const WAND = 1.47, SCHIENE = 0.3, mix = (a, b, t) => a + (b - a) * t; // halbe Wagenbreite: Die Seitenwand steht der Kamera näher als die Gleismitte
+const schub = new THREE.Vector2(), schubZiel = new THREE.Vector2(); // Punkte, um die das Bild nach links und oben rückt, damit das Menü den Zug nicht verdeckt
 function kamera(dt) {
-  if (kopf.hin) { // Entfernung im Verhältnis angleichen, sonst rast der Blick beim weiten Rauszoomen
+  if (raus) return kameraRaus(dt);
+  const fl = BILD?.flug;
+  if (fl) { // weicher Schwenk von der Seitenansicht in den gewählten Blick
+    fl.t = RUHIG.matches ? 1 : Math.min(1, fl.t + dt / fl.dauer); fl.e = THREE.MathUtils.smootherstep(fl.t, 0, 1); const { von: a, hin: h } = fl, d = Math.atan2(Math.sin(h.gier - a.gier), Math.cos(h.gier - a.gier));
+    Object.assign(kopf, { gier: a.gier + d * fl.e, nick: mix(a.nick, h.nick, fl.e), weit: (a.weit * (h.weit / a.weit) ** fl.e) / meterJe() }); stufeWaehlen(); if (fl.t === 1) BILD.flug = null;
+  } else if (kopf.hin) { // Entfernung im Verhältnis angleichen, sonst rast der Blick beim weiten Rauszoomen
     const f = RUHIG.matches ? 1 : 1 - Math.exp(-dt * 3.2), h = kopf.hin, d = Math.atan2(Math.sin(h.gier - kopf.gier), Math.cos(h.gier - kopf.gier)), v = Math.log(h.weit / abstand());
     kopf.gier += d * f; kopf.nick += (h.nick - kopf.nick) * f; kopf.weit *= Math.exp(v * f); if (Math.abs(v) < 0.004 && Math.abs(d) < 0.01) kopf.hin = null;
     stufeWaehlen();
   }
-  if (!mitfahren() && !vonDerSeite() && kopf.nick < FLACH) kopf.nick = Math.min(FLACH, kopf.nick + dt * 0.4);
-  const r0 = ich.z.reihe, w = r0[r0.length >> 1].userData.w, d = kopf.kurs === null ? 0 : Math.atan2(Math.sin(w - kopf.kurs), Math.cos(w - kopf.kurs));
-  kopf.kurs = kopf.kurs === null ? w : kopf.kurs + d * (1 - Math.exp(-dt * 1.5 * Math.max(1, tempo / 4)));
-  if (vonDerSeite()) Object.assign(kopf, { gier: kopf.kurs - Math.PI / 2, nick: 0.03, weit: (massstab()[1] * innerHeight) / (2 * Math.tan((17 * Math.PI) / 180) * BILD.je), hin: null });
+  const s = seite(), nah = mitfahren(); if (!nah && !s && kopf.nick < FLACH) kopf.nick = Math.min(FLACH, kopf.nick + dt * 0.4);
+  const r0 = ich.z.reihe, w = r0[s ? 0 : r0.length >> 1].userData.w, d = kopf.kurs === null ? 0 : Math.atan2(Math.sin(w - kopf.kurs), Math.cos(w - kopf.kurs));
+  kopf.kurs = kopf.kurs === null || vonDerSeite() ? w : kopf.kurs + d * (1 - Math.exp(-dt * 1.5 * Math.max(1, tempo / 4)));
+  if (vonDerSeite()) Object.assign(kopf, { gier: kopf.kurs - Math.PI / 2, nick: 0, weit: (innerHeight / (2 * Math.tan((17 * Math.PI) / 180) * BILD.je) + WAND) / meterJe(), hin: null });
   const nick = Math.max(kopf.nick, klemme(0.5 * Math.log10(abstand() / 4000), 0, 1)); // von weitem steiler, sonst sieht man nur Horizont
-  const g = kopf.gier + (mitfahren() ? kopf.kurs : 0), c = Math.cos(nick) * kopf.weit;
-  const fov = mitfahren() ? 48 : 34; kam.fov = Math.abs(fov - kam.fov) < 0.1 ? fov : kam.fov + (fov - kam.fov) * Math.min(1, dt * 4);
-  kam.position.set(-Math.cos(g) * c, Math.sin(nick) * kopf.weit + 8, -Math.sin(g) * c); kam.lookAt(0, mitfahren() ? 16 : 0, 0);
-  if (mitfahren() || (BILD && !W.ab && kopf.nick < 0.35)) U.auge.value.copy(kam.position); else U.auge.value.set(0, 1e4, 0);
-  const s = mitfahren() ? 420 : Math.round(klemme(kopf.weit * 0.6, 640, 1900) / 80) * 80, k = sonne.shadow.camera;
-  if (k.right !== s) { Object.assign(k, { left: -s, right: s, top: s, bottom: -s, near: 100, far: 5000 }); k.updateProjectionMatrix(); }
+  const g = kopf.gier + (nah ? kopf.kurs : 0), c = Math.cos(nick) * kopf.weit, fov = nah ? 48 : 34, auge = BILD ? (BILD.augeIst += (BILD.auge - BILD.augeIst) * (1 - Math.exp(-dt * 1.6))) : 0;
+  kam.fov = s ? mix(fov, 34, s) : Math.abs(fov - kam.fov) < 0.1 ? fov : kam.fov + (fov - kam.fov) * Math.min(1, dt * 4);
+  kam.position.set(-Math.cos(g) * c, Math.sin(nick) * kopf.weit + mix(8, auge, s), -Math.sin(g) * c); kam.lookAt(0, mix(nah ? 16 : 0, auge, s), 0); // von der Seite blickt sie waagerecht, so bleibt der Zug unverzerrt
+  if (!schub.equals(schubZiel)) { schub.lerp(schubZiel, RUHIG.matches ? 1 : 1 - Math.exp(-dt * 9)); if (schub.distanceTo(schubZiel) < 0.5) schub.copy(schubZiel); angefasst = performance.now(); }
+  kam.userData.dx = (1 - s) * schub.x;
+  kam.userData.dy = (1 - s) * schub.y + (s && s * (innerHeight / 2 + (auge - SCHIENE) * BILD.je - (BILD.y || innerHeight / 2)));
+  if (nah || (BILD && !W.ab && kopf.nick < 0.35)) U.auge.value.copy(kam.position); else U.auge.value.set(0, 1e4, 0);
+  const sch = nah ? 420 : Math.round(klemme(kopf.weit * 0.6, 640, 1900) / 80) * 80, k = sonne.shadow.camera;
+  if (k.right !== sch) { Object.assign(k, { left: -sch, right: sch, top: sch, bottom: -sch, near: 100, far: 5000 }); k.updateProjectionMatrix(); }
+}
+
+// ---------- Rückweg: in den Führerstand und durch die Scheibe auf die Startseite ----------
+let raus = null; // { t, von, blick, fov, cp, szene, kam }: Wege in Metern im Zug, x nach vorn
+const SITZ = new THREE.Vector3(-1.2, 1.62, 0), GLAS = new THREE.Vector3(1.3, 1.53, 0), HINTEN = new THREE.Vector3(-1, 0.22, 0).normalize(), DAUER = 1.75;
+/** Lage des Führerstands in der Welt: Ursprung auf seinem Boden, vier Meter hinter der Zugspitze. */
+function stand() {
+  const k = ich.z.reihe[0], w = k.userData.w, [mx, my] = massstab(), v = (k.userData.l * mx) / 2 - 4;
+  return new THREE.Matrix4().makeRotationY(-w).setPosition(k.position.x + (Math.cos(w) * v) / meterJe(), k.position.y + (1.15 * my) / meterJe(), k.position.z + (Math.sin(w) * v) / meterJe());
+}
+async function ausfahren(lupe) {
+  if (raus) return; const fertig = () => parent.postMessage({ draussen: true }, location.origin);
+  try {
+    if (RUHIG.matches || !ich?.z?.reihe) return fertig();
+    const { cockpitBauen } = await import('./cockpit.js'), cp = (ausfahren.cp ??= cockpitBauen()), buehne = (ausfahren.buehne ??= new THREE.Scene().add(cp.g));
+    const um = stand().invert(), lokal = (v) => v.applyMatrix4(um).multiplyScalar(meterJe()), blick = lokal(new THREE.Vector3(0, mitfahren() ? 16 : 0, 0)), von = lokal(kam.position.clone()).sub(SITZ);
+    const naechste = ich.plan.filter((h) => h.an >= zeit - 60000).map((h) => [uhr(h.an), ortsname(h.name)]), m = meterZurZeit(ich.plan, zeit);
+    cp.zeigen({ kmh: Math.round((meterZurZeit(ich.plan, zeit + 1000) - m) * 3.6), name: `${zugName(ich.leg)} ${ortsname(ich.leg.headsign || ich.leg.to.name)}`, halte: naechste }); cp.nacht(U.lampe.value); cp.oeffnen(0); cp.g.visible = true;
+    document.documentElement.classList.add('raus'); kopf.hin = null; if (BILD.flug) BILD.flug = null;
+    raus = { t: 0, dauer: DAUER * lupe, weit: von.length(), dir: von.clone().normalize(), blick, fov: kam.fov, dy: kam.userData.dy ?? 0, cp, buehne, kam: new THREE.PerspectiveCamera(50, 1, 0.05, 60) };
+  } catch (e) { console.warn('Führerstand nicht geladen', e); fertig(); }
+}
+function kameraRaus(dt) {
+  const x = raus, um = stand(), P1 = 0.44; x.t = Math.min(1, x.t + Math.min(dt, 0.05) / x.dauer);
+  const a = klemme(x.t / P1, 0, 1), u = a * a * (3 - 2 * a), n = Math.max(1, x.weit / 2.5), rest = x.weit * (((n + 1) ** (1 - u) - 1) / n); // Entfernung im Verhältnis, damit der Anflug von nah und fern gleich zügig wirkt
+  const dir = new THREE.Vector3().lerpVectors(x.dir, HINTEN, weich(u, 0.05, 0.75)).normalize(), druck = klemme((x.t - 0.56) / 0.44, 0, 1), vor = 0.3 * weich(x.t, 0.36, 0.8) + (GLAS.x - SITZ.x - 0.3) * druck ** 2.2;
+  const ort3 = SITZ.clone().addScaledVector(dir, rest).add(new THREE.Vector3(vor, (GLAS.y - SITZ.y) * druck, 0)), blick = x.blick.clone().lerp(new THREE.Vector3(12, mix(0.2, 1.5, weich(druck, 0, 0.8)), 0), weich(u, 0, 0.8));
+  const ziel = (2 * Math.atan(Math.tan((27 * Math.PI) / 180) / Math.min(kam.aspect, 0.95)) * 180) / Math.PI, fov = mix(x.fov, ziel, weich(u, 0.3, 1)); // hochkant muss der Blick weiter werden, sonst sieht man nur die Mitte des Pults
+  x.kam.position.copy(ort3); x.kam.lookAt(blick); x.kam.fov = fov;
+  kam.position.copy(ort3).divideScalar(meterJe()).applyMatrix4(um); kam.fov = fov; kam.lookAt(blick.clone().divideScalar(meterJe()).applyMatrix4(um)); Object.assign(kam.userData, { dx: 0, dy: x.dy * (1 - u) }); U.auge.value.set(0, 1e4, 0);
+  x.da = 1 - weich(rest, 2.2, 3.6); const offen = weich(x.t, 0.52, 0.68); x.cp.oeffnen(offen);
+  if (x.t > 0.52 && !x.gesagt) { x.gesagt = true; parent.postMessage({ fenster: (1 - x.t) * x.dauer * 1000 }, location.origin); }
+  if (x.t === 1 && !x.fertig) { x.fertig = true; parent.postMessage({ draussen: true }, location.origin); }
 }
 
 // ---------- Nachbearbeitung: ein Durchgang für Unschärfe und Nachtglühen ----------
 const ziel = new THREE.WebGLRenderTarget(4, 4, { samples: 4, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(4, 4) });
-const nach = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: ziel.texture }, d: { value: ziel.depthTexture }, g: { value: new THREE.Vector2() }, nah: { value: 0 }, fokus: { value: 1000 }, nacht: U.lampe, gemalt: { value: 0 }, weich: { value: 1 } },
+const nach = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: ziel.texture }, d: { value: ziel.depthTexture }, g: { value: new THREE.Vector2() }, nah: { value: 0 }, fokus: { value: 1000 }, nacht: U.lampe, weich: { value: 1 } },
   vertexShader: 'varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.0,1.0);}', fragmentShader: `
 // textureLod statt texture2D: sonst rechnet Direct3D beide Zweige immer mit (gemessen am 22.12.2026)
-uniform sampler2D t,d; uniform vec2 g; uniform float nah,fokus,nacht,gemalt,weich; varying vec2 v;
+uniform sampler2D t,d; uniform vec2 g; uniform float nah,fokus,nacht,weich; varying vec2 v;
 float tiefe(vec2 u){float z=textureLod(d,u,0.0).r;return 2.0*4.0*14000.0/(14004.0-(2.0*z-1.0)*13996.0);}
-vec3 pinsel(){ vec3 best=vec3(0); float klein=1e9; for(int k=0;k<4;k++){ vec2 r=vec2(k%2==0?-1.0:1.0,k<2?-1.0:1.0); vec3 s=vec3(0),q=vec3(0); for(int i=0;i<4;i++)for(int j=0;j<4;j++){ vec3 c=min(textureLod(t,v+r*vec2(i,j)*2.0*g.y/1400.0/g,0.0).rgb,2.0); s+=c;q+=c*c; } s/=16.0; q=abs(q/16.0-s*s); float m=q.r+q.g+q.b; if(m<klein){klein=m;best=s;} } return best; }
-void main(){ vec3 c=gemalt>0.5?pinsel():textureLod(t,v,0.0).rgb; float e=g.y/900.0;
+void main(){ vec3 c=textureLod(t,v,0.0).rgb; float e=g.y/900.0;
  float weg=nah>0.5?smoothstep(1.7,6.0,tiefe(v)/fokus)*5.0:max(abs(v.y-0.47)-0.15,0.0)*26.0; weg*=e*weich;
  if(weg>0.4||nacht>0.05){ vec3 s=c,gl=vec3(0); float w=1.0; for(int i=0;i<24;i++){ float a=float(i)*2.39996,ra=sqrt(float(i)+0.5)/4.9; vec2 o=vec2(cos(a),sin(a))*ra/g; s+=textureLod(t,v+o*weg,0.0).rgb; w+=1.0; gl+=max(textureLod(t,v+o*11.0*e,0.0).rgb-0.55,0.0); } if(weg>0.4)c=s/w; c+=nacht*gl/24.0*0.9; }
  c*=mix(1.0,smoothstep(1.25,0.35,length((v-0.5)*vec2(1.0,0.9))),(0.12+0.35*nacht)*weich); gl_FragColor=vec4(c,1.0);
@@ -637,10 +696,11 @@ const szene2 = new THREE.Scene(), kam2 = new THREE.OrthographicCamera(-1, 1, 1, 
 
 let groesseAlt = '';
 function malen() {
-  const b = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio, W.nach ? 2 : 1.5), k = `${b}/${h}/${dpr}`;
-  if (k !== groesseAlt) { groesseAlt = k; r.setPixelRatio(dpr); r.setSize(b, h, false); const s = r.getDrawingBufferSize(new THREE.Vector2()); ziel.setSize(s.x, s.y); nach.uniforms.g.value.copy(s); }
-  kam.aspect = b / h; kam.updateProjectionMatrix(); kam.updateMatrixWorld();
-  if (W.nach) { nach.uniforms.nah.value = mitfahren() ? 1 : 0; nach.uniforms.fokus.value = kopf.weit; r.setRenderTarget(ziel); r.render(szene, kam); r.setRenderTarget(null); r.render(szene2, kam2); } else r.render(szene, kam);
+  const b = innerWidth, ganz = innerHeight, h = BILD?.hoch || ganz, dpr = Math.min(devicePixelRatio, W.nach ? 2 : 1.5), k = `${b}/${h}/${dpr}`;
+  if (k !== groesseAlt) { groesseAlt = k; r.setPixelRatio(dpr); r.setSize(b, h, false); r.domElement.style.height = h === ganz ? '' : `${h}px`; const s = r.getDrawingBufferSize(new THREE.Vector2()); ziel.setSize(s.x, s.y); nach.uniforms.g.value.copy(s); }
+  const { dx = 0, dy = 0 } = kam.userData; kam.aspect = b / ganz; if (dx || dy || h !== ganz) kam.setViewOffset(b, ganz, dx, dy, b, h); else kam.clearViewOffset(); kam.updateProjectionMatrix(); kam.updateMatrixWorld();
+  if (W.nach) { nach.uniforms.nah.value = mitfahren() ? 1 : 0; nach.uniforms.fokus.value = kopf.weit; nach.uniforms.weich.value = W.ernst || raus ? 0 : 1 - seite(); r.setRenderTarget(ziel); r.render(szene, kam); r.setRenderTarget(null); r.render(szene2, kam2); } else r.render(szene, kam);
+  if (raus?.da) { const x = raus; x.kam.setViewOffset(b, ganz, dx, dy, b, h); x.cp.deckung(x.da); r.autoClear = false; r.clearDepth(); r.render(x.buehne, x.kam); r.autoClear = true; }
   schilderSetzen(b, h);
 }
 
@@ -648,14 +708,13 @@ function malen() {
 const TAGHG = new THREE.Color(), NACHTHG = new THREE.Color('#0d1228');
 function knoepfe() {
   document.querySelectorAll('[data-wahl]').forEach((f) => f.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.value === wahl[f.dataset.wahl]))));
-  $('blickwahl').hidden = !!W.ab || wahl.welt === 'flach'; $('stilwahl').hidden = !W.nach || !!W.ernst;
+  $('blickwahl').hidden = !!W.ab || wahl.welt === 'flach';
 }
 function einrichten(sofort) {
   const alt = W, vorher = kopf.mit;
   W = passend(); knoepfe();
   const wurf = alt !== W || sofort; // nur bei einer neuen Welt neu bauen, der Teppich bleibt sonst liegen
   if (wurf) for (const k of [...kacheln.keys()]) kachelWeg(k);
-  nach.uniforms.gemalt.value = wahl.stil === 'gemalt' && !W.ernst ? 1 : 0; nach.uniforms.weich.value = W.ernst ? 0 : 1;
   U.teppich.value = W.teppich ? 1 : 0; U.glas.value = W.ernst ? 0.3 : 1; zimmer.visible = !!W.teppich;
   sonne.color.set(W.ernst ? '#ffffff' : '#ffe6bd'); sonne.intensity = W.ernst ? 2.1 : 2.6; himmelslicht.groundColor.set(W.ernst ? '#dfe4ea' : '#e8cfa8'); himmelslicht.intensity = W.ernst ? 1.6 : 1.3;
   TAGHG.set(W.himmel); sonne.castShadow = !!W.schatten;
@@ -666,7 +725,7 @@ function einrichten(sofort) {
 let vorAuto = null; // Blick, zu dem nach dem Zeitraffer zurückgekehrt wird
 document.querySelectorAll('[data-wahl] button').forEach((b) => {
   b.onclick = () => {
-    wahl[b.parentElement.dataset.wahl] = b.value; vorAuto = null;
+    wahl[b.parentElement.dataset.wahl] = b.value; vorAuto = null; if (b.parentElement.dataset.wahl === 'licht') LICHT_AN = '';
     try { localStorage.setItem('bahn-navi:welt', JSON.stringify(wahl)); } catch { /* ohne Speicher gilt die Wahl nur jetzt */ }
     einrichten();
   };
@@ -682,20 +741,43 @@ document.querySelectorAll('[data-tempo]').forEach((b) => {
 });
 $('jetzt').onclick = () => { document.querySelector('[data-tempo="1"]').click(); live = true; };
 $('ganz').onclick = () => { if ($('ganz').value === 'zurueck') blicken(); else ganzeStrecke(); };
-$('leiste').oninput = (e) => { live = false; zeit = Number(e.target.value); };
+$('leiste').oninput = (e) => { live = false; zeit = Number(e.target.value); leisteStellen(); };
+/** Die Strecke als Linie: ein Punkt je Halt, dort wo der Zug zu dieser Zeit steht. */
+function leisteBauen() {
+  Object.assign($('leiste'), { min: von, max: bis }); const l = $('linie'), n = ich.plan.length - 1;
+  l.querySelectorAll('b').forEach((x) => x.remove());
+  l.append(...ich.plan.map((h, i) => { const b = document.createElement('b'); b.className = i && i < n ? '' : 'ende'; b.dataset.t = i ? h.an : h.ab; b.style.left = `${((b.dataset.t - von) / (bis - von)) * 100}%`; return b; })); l.classList.toggle('eng', n > 14);
+  $('enden').replaceChildren(...[[ich.plan[0], von], [ich.plan[n], bis]].map(([h, t]) => { const s = document.createElement('span'), b = document.createElement('b'); b.textContent = ortsname(h.name); s.append(b, uhr(t)); return s; }));
+}
+let gezogen = false; for (const n of ['pointerdown', 'pointerup', 'pointercancel', 'blur', 'focus']) $('leiste').addEventListener(n, () => { gezogen = n === 'pointerdown' || (n === 'focus' && $('leiste').matches(':focus-visible')); leisteStellen(); });
+function leisteStellen() {
+  const a = klemme((zeit - von) / (bis - von), 0, 1), i = ich.plan.findIndex((h) => zeit <= h.ab), h = ich.plan[i], steht = h && zeit >= h.an, wo = !h ? 'am Ziel' : steht || !i ? ortsname(h.name) : `vor ${ortsname(h.name)}`;
+  $('leiste').value = zeit; $('leiste').setAttribute('aria-valuetext', `${uhr(zeit)}, ${wo}`); $('linie').style.setProperty('--a', a);
+  for (const b of $('linie').querySelectorAll('b')) b.classList.toggle('war', b.dataset.t <= zeit);
+  $('blase').hidden = !gezogen; if (gezogen) { $('blase').textContent = `${uhr(zeit)}  ${wo}`; const f = $('linie').offsetWidth, w = $('blase').offsetWidth / 2; $('blase').style.left = `${klemme(a * f, w - 14, f - w + 14)}px`; }
+}
+// Das Ansichtsmenü geht beim Klick daneben und mit Escape von selbst zu (popover). Solange es offen ist, rückt der Zug nach oben ins Freie.
+$('wahl').addEventListener('toggle', (e) => { mitteSuchen(e.newState === 'open' ? 'wahl' : 'steuer'); });
+/** Der Zug steht in der Mitte zwischen der Tafel oben und dem, was unten offen ist. */
+function mitteSuchen(unten = 'steuer') {
+  const flach = innerHeight <= 500, oben = $('info').getBoundingClientRect().bottom; // im Querformat liegt das Menü rechts neben dem Zug
+  schubZiel.set(flach && unten === 'wahl' ? (innerWidth - $('wahl').offsetLeft) / 2 : 0, Math.max(0, (innerHeight - (flach ? 0 : oben) - $(flach ? 'steuer' : unten).offsetTop) / 2)); angefasst = performance.now(); }
+addEventListener('resize', () => mitteSuchen($('wahl').matches(':popover-open') ? 'wahl' : 'steuer'));
 
 // ---------- Ablauf ----------
 let letztes = 0, tafel = 0, laden = true;
-const sonnenstand = () => (wahl.licht === 'auto' ? sonnenhoehe(zeit, punktBei(ich.str, meterZurZeit(ich.plan, zeit))) : wahl.licht === 'tag' ? 30 : -30);
+let LICHT_AN = wahl.licht === 'auto' && /^(tag|nacht)$/.test(P.get('licht')) ? P.get('licht') : ''; // Vorgabe aus dem Testpult, bis man hier selbst wählt
+const sonnenstand = () => ((LICHT_AN || wahl.licht) === 'auto' ? sonnenhoehe(zeit, punktBei(ich.str, meterZurZeit(ich.plan, zeit))) : (LICHT_AN || wahl.licht) === 'tag' ? 30 : -30);
 function schritt(jetzt) {
   const dt = klemme((jetzt - letztes) / 1000, 0, 0.25); letztes = jetzt;
   zeit = live ? Date.now() : klemme(zeit + dt * 1000 * tempo, von, bis);
   const m = (ich.m = meterZurZeit(ich.plan, zeit)), hier = punktBei(ich.str, m);
   // Je weiter draußen, desto mehr wandert der Blick vom Zug zur Mitte der Strecke
-  if (vonDerSeite()) kopf.vor = (aufstellen(ich.z, ich.str, m).ganz / 2 - (BILD.kopf * massstab()[1]) / BILD.je) / ich.z.art.laenge;
-  kopf.vor += ((mitfahren() && W.ernst ? 0.4 : 0) - kopf.vor) * Math.min(1, dt * (vonDerSeite() ? 0 : 4)); // beim Mitfahren steht der Zugkopf im Bild, nicht die Zugmitte
+  const s = seite(), vor = mitfahren() && W.ernst ? 0.4 : 0;
+  kopf.vor = s ? vor : kopf.vor + (vor - kopf.vor) * Math.min(1, dt * 4); // beim Mitfahren steht der Zugkopf im Bild, nicht die Zugmitte
   const zug = ort(punktBei(ich.str, Math.min(m + ich.z.art.laenge * kopf.vor, ich.str.laenge))), t = mitfahren() ? 0 : weich(Math.log(abstand() / fit.weit), Math.log(0.25), Math.log(0.85)), f = fit.mitte.map((x) => x / meterJe());
   fokus = zug.map((x, i) => x + (f[i] - x) * t);
+  if (s) { const { orte: [o], reihe: [k] } = aufstellen(ich.z, ich.str, m), v = (k.userData.l * massstab()[0]) / 2 - BILD.kopf / BILD.je; fokus = [mix(fokus[0], o.x + (Math.cos(o.w) * v) / meterJe(), s), mix(fokus[1], o.y + (Math.sin(o.w) * v) / meterJe(), s)]; } // von der Seite hält der Blick die Zugspitze fest
   U.dick.value = weit() ? klemme(kopf.weit / 1300, 0.45, 2.2) : klemme(kopf.weit / 1900, 0.2, 1.4); U.R.value = radius(); dielen.offset.set(((fokus[0] / 3000) % 1), -((fokus[1] / 3000) % 1));
   laden = kachelnPflegen(jetzt, dt);
   if (W !== passend()) einrichten();
@@ -715,12 +797,13 @@ function schritt(jetzt) {
   const text = !halt ? 'Am Ziel angekommen' : steht ? `Hält in ${ortsname(halt.name)} bis ${uhr(halt.ab)}` : `Nächster Halt ${ortsname(halt.name)} um ${uhr(halt.an)}`;
   if ($('lage').textContent !== text) $('lage').textContent = text;
   const tx = kartenfehler ? 'Karte lädt gerade nicht, ich versuche es weiter.' : `etwa ${Math.round((meterZurZeit(ich.plan, zeit + 1000) - m) * 3.6)} km/h`; if ($('tempo').textContent !== tx) $('tempo').textContent = tx;
-  $('leiste').value = zeit; $('leiste').setAttribute('aria-valuetext', uhr(zeit));
+  leisteStellen();
 }
 /** Nur so viele Bilder wie nötig, das schont den Akku. Beim Anfassen und Umbauen darf es flüssiger sein. */
 function takt(jetzt) {
   requestAnimationFrame(takt);
-  const flott = jetzt - angefasst < 400 || kopf.hin || laden || bewegt, ruhig = !tempo && !laden && !kopf.hin && !bewegt;
+  if (BILD?.ruht) return;
+  const flott = BILD?.seite || BILD?.flug || raus || jetzt - angefasst < 400 || kopf.hin || laden || bewegt, ruhig = !tempo && !laden && !kopf.hin && !bewegt;
   const abstand = flott ? 1000 / 60 : ruhig ? 500 : 1000 / W.bilder;
   if (jetzt - letztes >= abstand - 3) schritt(jetzt);
 }
@@ -731,13 +814,12 @@ try {
   await anschlussLaden().catch((e) => console.warn('Anschluss nicht geladen', e));
   S = (40075016.686 * Math.cos((ich.str.p[0].lat * Math.PI) / 180)) / 2 ** 14;
   live = Date.now() > von && Date.now() < bis; zeit = live ? Date.now() : Number(P.get('zeit')) || von;
-  Object.assign($('leiste'), { min: von, max: bis }); $('leiste').value = zeit;
   ich.z = zugBauen(zugName(ich.leg), ich.leg.mode, true, { linie: ich.leg.routeShortName, q: ich.str.p[0], betreiber: ich.leg.agencyName });
   $('art').textContent = zugText(ich.z.art);
-  einrichten(true); letztes = performance.now(); requestAnimationFrame(takt);
-  setInterval(() => { if (!document.hidden) ichLaden().then(() => { Object.assign($('leiste'), { min: von, max: bis }); }).catch((e) => console.warn('Zugdaten nicht erneuert', e)); }, 60000);
+  einrichten(true); mitteSuchen(); schub.copy(schubZiel); letztes = performance.now(); requestAnimationFrame(takt);
+  setInterval(() => { if (!document.hidden) ichLaden().catch((e) => console.warn('Zugdaten nicht erneuert', e)); }, 60000);
 } catch (e) {
   console.error(e); $('name').textContent = 'Das hat nicht geklappt'; $('lage').textContent = e.message;
   if (BILD) parent.postMessage({ bereit: true }, location.origin);
 }
-if (location.hostname === 'localhost') window.pruefung = { planen, neuPlanen: () => { geplant = 0; }, r, szene, kam, U, kopf, wahl, abstand, ganzeStrecke, zoomen, get stufe() { return stufe; }, get klein() { return klein; }, get fit() { return fit; }, kacheln, andere, nach, schritt, einrichten, malen, get ich() { return ich; }, get laden() { return laden; }, get bau() { return bau; }, get zeit() { return zeit; }, set zeit(t) { live = false; zeit = t; }, set tempo(t) { tempo = t; } };
+if (location.hostname === 'localhost') window.pruefung = { BILD, get raus() { return raus; }, planen, neuPlanen: () => { geplant = 0; }, r, szene, kam, U, kopf, wahl, abstand, ganzeStrecke, zoomen, get stufe() { return stufe; }, get klein() { return klein; }, get fit() { return fit; }, kacheln, andere, nach, schritt, einrichten, malen, get ich() { return ich; }, get laden() { return laden; }, get bau() { return bau; }, get zeit() { return zeit; }, set zeit(t) { live = false; zeit = t; }, set tempo(t) { tempo = t; } };

@@ -47,7 +47,7 @@ export function wagenBild(l, form, rolle, lack, schluss) {
   const quer = (a, b, h0, h1, f, d) => flaeche(a, b, v(h0), v(h1), f, d);
   const lok = rolle === 'lok' || rolle === 'trieb', doppel = rolle === 'doppel', grund = (rolle === 'lok' && L.lok) || L.g;
   flaeche(0, 1, 0, 1, grund); quer(0, 1, 0.88, 1, L.d); quer(0, 1, 0.862, 0.88, '#6a7078');
-  for (const [a, b, f] of L.s) if (!(rolle === 'lok' && L.lok)) quer(0, 1, a, b, f);
+  for (const [a, b, f] of L.s) if (!(rolle === 'lok' && L.lok)) quer(0, 1, ...(a === 0.33 ? [0.3, 0.37] : [a, b]), f); // shortcut: Streifen wie in zeichnung.js, beim nächsten Umbau der App gleich in LACK ändern
   quer(0, 1, 0, 0.06, '#34383e');
   if (rolle === 'lok') { quer(ux(x0 + 0.6), ux(x1 - 0.6), 0.5, 0.74, '#5a6068'); for (let m = x0 + 1; m < x1 - 1.2; m += 2.1) quer(ux(m), ux(m + 1.6), 0.53, 0.71, '#3a3f46'); }
   if (rolle === 'trieb') { quer(0, ux(x1), 0.45, 0.7, L.b); for (let m = x0 + 1; m < x1 - 3; m += 2.6) quer(ux(m), ux(m + 1.8), 0.49, 0.66, '#454c55'); quer(ux(x1 - 1.6), ux(x1 - 0.7), 0.12, 0.74, L.t); }
@@ -56,8 +56,8 @@ export function wagenBild(l, form, rolle, lack, schluss) {
     const breit = /^(ice|ic|rj|tgv|hgv|nacht|flix)/.test(form) ? 0.95 : 1.5, reihen = doppel ? [[0.2, 0.36], [0.58, 0.76]] : hoehe(rolle, form) > 4.2 ? [[0.38, 0.58]] : [[0.46, 0.7]], band = /^(ice|hc|tgv|hgv|rj)/.test(form) || lack === 'ic2';
     for (const [a, b] of reihen) {
       if (band) quer(0, vorn ? u1 : 1, a - 0.02, b + 0.02, L.b);
-      const raster = form === 'nacht' ? 1.5 : 2, glas = form === 'nacht' ? 0.8 : 1.6; let i = 0;
-      for (let m = x0 + 0.5; m + glas < x1 - 0.3; m += raster, i++) if (!tueren.some((t) => Math.abs(m + glas / 2 - t) < breit / 2 + glas / 2)) quer(ux(m), ux(m + glas), a, b, band ? '#38424e' : L.b, (i * 7 + l * 3) % 9 > 1.5 ? 0.6 : 1);
+      const raster = form === 'nacht' ? 1.5 : 2, glas = form === 'nacht' ? 0.8 : 1.5; let i = 0;
+      for (let m = x0 + 0.7; m + glas < x1 - 0.3; m += raster, i++) if (!tueren.some((t) => Math.abs(m + glas / 2 - t) < breit / 2 + 0.8)) quer(ux(m), ux(m + glas), a, b, band ? '#38424e' : L.b, (i * 7 + Math.round(l)) % 9 > 1.5 ? 0.6 : 1); // Raster wie in zeichnung.js, damit sich beim Übergang nichts verschiebt
     }
     for (const t of tueren) { const a = ux(t - breit / 2), b = ux(t + breit / 2); quer(a - 0.0025, b + 0.0025, 0.07, 0.76, '#5d636b'); quer(a, b, 0.08, 0.75, L.t); for (let i = 0; i < (breit > 1 ? 2 : 1); i++) { const q = (b - a) / (breit > 1 ? 2 : 1); quer(a + q * (i + 0.2), a + q * (i + 0.8), 0.42, 0.68, '#38424e', 0.6); } }
   }

@@ -20,4 +20,8 @@ Quellen stehen auf der Karte als eine leise Zeile unten, der volle Text einen Ti
 
 **Hell und Dunkel** wechseln mit Sonnenauf- und -untergang am Startort, nicht mit der Einstellung des Geräts.
 
+**Übergang in 3D:** Zeichnung und 3D-Zug liegen deckungsgleich (gleiche Maße, gleiche Fenster, waagerechter Blick), dann schwenkt die Kamera. Nie kürzer als 1,5 Sekunden. **Zurück:** in 1,75 Sekunden in den Führerstand und durch die Scheibe auf die Startseite. Der Führerstand ist eigen gezeichnet und meint keine bestimmte Baureihe.
+
+**Streckenleiste:** Die Fahrt als Linie mit einem Punkt je Halt, der Zug fährt darauf, Gefahrenes ist rot. Beim Ziehen nennt eine Blase Zeit und Halt. **Ansichtsmenü:** Welten als kleine Bilder aus der eigenen 3D-Ansicht (Kartendaten © GeoBasis-DE / BKG, CC BY 4.0), „Fertig“ unten, ein Klick daneben schließt. Der Zug rückt solange ins Freie.
+
 **Nicht:** Logos, Nachbau einer Bahn-App, Verläufe als Schmuck, etwas, das den Zug verdeckt.

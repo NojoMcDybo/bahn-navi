@@ -20,20 +20,30 @@
   #info > :is(#lage, #neben) { grid-column: 2 / -1; } #info .klein { color: #b9b9be; font-size: 13px; }
   #info h1 { font-size: 17px; line-height: 21px; font-weight: 600; } #info .rund { text-decoration: none; }
   #zeit { font-size: 20px; font-weight: 600; text-align: right; } #zeit small { display: block; font-size: 12px; font-weight: 400; color: #b9b9be; } #lage { font-size: 15px; }
-  #steuer { position: absolute; z-index: 2; left: 50%; translate: -50% 0; bottom: calc(var(--unten) + var(--fuss, 0px) + 40px); width: min(420px, calc(100vw - 32px)); padding: 10px 12px 12px; display: grid; gap: 10px; max-height: calc(100dvh - var(--oben) - var(--unten) - var(--fuss, 0px) - 196px); overflow-y: auto; }
-  #steuer input { width: 100%; height: 44px; margin: -4px 0 -10px; display: block; accent-color: var(--rot); }
-  .wahl button { min-height: 44px; border-radius: 16px; white-space: nowrap; } #steuer .wahl [aria-pressed=true] { background: var(--chip); color: var(--chiptext); box-shadow: none; } [data-wahl=welt] button { font-size: 14px; }
-  .umbruch { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .umbruch > details[open] { grid-column: 1 / -1; order: -1; }
-  .umbruch .neben { width: 100%; box-shadow: none; background: #7676801f; font-size: 15px; } .nacht .umbruch .neben { background: #7676803d; }
-  summary { list-style: none; display: grid; place-items: center; cursor: pointer; } summary::-webkit-details-marker { display: none; }
-  details[open] summary { position: relative; } details[open] summary::after { content: "Fertig"; } details[open] summary span { display: none; }
-  .umbruch:has(details[open]) #ganz { display: none; }
-  fieldset { border: 0; margin: 10px 0 0; padding: 0; min-width: 0; } legend { font-size: 13px; color: var(--leise); padding: 0 8px; margin-bottom: 4px; } details p { margin-top: 10px; padding: 0 8px; }
+  #steuer, #wahl { position: absolute; z-index: 2; inset: auto 0 calc(var(--unten) + var(--fuss, 0px) + 40px); margin: 0 auto; width: min(420px, calc(100vw - 32px)); padding: 12px; color: var(--text); }
+  #steuer { display: grid; gap: 10px; }
+  .wahl button { min-height: 44px; border-radius: 16px; white-space: nowrap; } :is(#steuer, #wahl) .wahl [aria-pressed=true] { background: var(--chip); color: var(--chiptext); box-shadow: none; }
+  .umbruch { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .umbruch .neben { box-shadow: none; background: #7676801f; font-size: 15px; } .nacht .umbruch .neben { background: #7676803d; }
+  /* Streckenleiste: die Fahrt als Linie mit einem Punkt je Halt, der Zug fährt darauf. Der echte Regler liegt unsichtbar darüber. */
+  #strecke { position: relative; height: 44px; padding: 0 22px; margin-bottom: -8px; } #strecke:has(:focus-visible) { outline: 3px solid #0a6fe0; border-radius: 14px; }
+  #linie { position: relative; height: 100%; } #linie::before, #linie i { content: ""; position: absolute; left: 0; top: 19px; height: 6px; border-radius: 3px; } #linie::before { width: 100%; background: #7676804d; } #linie i { width: calc(var(--a) * 100%); background: var(--rot); }
+  #linie b { position: absolute; top: 22px; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--blatt); border: 2.500px solid #85858c; } #linie b.war { border-color: var(--rot); } #linie b.ende { width: 16px; height: 16px; margin: -8px; border-width: 4px; } #linie.eng b:not(.ende) { width: 6px; height: 6px; margin: -3px; border-width: 1.500px; }
+  #linie svg { position: absolute; z-index: 1; left: calc(var(--a) * 100%); top: 11px; margin-left: -23px; width: 46px; height: 22px; stroke: none; filter: drop-shadow(0 1px 3px #0006); } #linie .huelle { fill: #fff; stroke: var(--rand); stroke-width: 1; } #linie .glas2 { fill: #1c1c1e; } #linie .band { fill: var(--rot); }
+  #blase { position: absolute; bottom: 38px; translate: -50%; white-space: pre; padding: 5px 12px; border-radius: 14px; background: var(--chip); color: var(--chiptext); font-size: 14px; font-weight: 600; pointer-events: none; }
+  #leiste { appearance: none; position: absolute; inset: 0; width: 100%; height: 44px; margin: 0; opacity: 0; cursor: grab; touch-action: none; } #leiste::-webkit-slider-thumb { appearance: none; width: 44px; height: 44px; } #leiste::-moz-range-thumb { width: 44px; height: 44px; border: 0; }
+  #enden { display: flex; justify-content: space-between; gap: 16px; padding: 0 12px; font-size: 12px; line-height: 15px; color: var(--leise); } #enden span { min-width: 0; } #enden span:last-child { text-align: right; } #enden b { display: block; color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Ansichtsmenü: liegt über der Steuerung, „Fertig“ steht unten beim Daumen */
+  #wahl { border: 0; max-height: calc(100dvh - var(--oben) - var(--unten) - var(--fuss, 0px) - 56px); overflow-y: auto; overscroll-behavior: contain; opacity: 0; translate: 0 24px; transition: opacity .22s, translate .3s var(--weich), overlay .3s allow-discrete, display .3s allow-discrete; } #wahl:not(:popover-open) { pointer-events: none; }
+  #wahl:popover-open { display: grid; gap: 12px; opacity: 1; translate: 0; } @starting-style { #wahl:popover-open { opacity: 0; translate: 0 24px; } } #steuer { transition: opacity .2s; } body:has(#wahl:popover-open) #steuer { opacity: 0; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } legend { font-size: 13px; color: var(--leise); padding: 0 8px; margin-bottom: 4px; }
+  #welten { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; } #welten button { display: grid; gap: 5px; justify-items: center; font-size: 12px; font-weight: 500; padding-bottom: 2px; border-radius: 14px; } #welten img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; border-radius: 14px; box-shadow: 0 0 0 .5px #0003; } #welten [aria-pressed=true] { font-weight: 700; } #welten [aria-pressed=true] img { box-shadow: 0 0 0 2px var(--blatt), 0 0 0 4.500px var(--rot); }
+  @media (max-height: 740px) { #welten img { aspect-ratio: 1.45; } #wahl { gap: 9px; } }
   @media (max-height: 500px) { /* Querformat: flach an den unteren Rand, damit Zug und Strecke frei bleiben */
     #info { width: 340px; left: calc(16px + env(safe-area-inset-left)); }
-    #steuer { width: calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)); bottom: calc(var(--unten) + var(--fuss, 0px) + 24px); max-height: calc(100dvh - 56px); }
-    #steuer:not(:has(details[open])) { grid-template-columns: 5fr 3fr; } #steuer input { grid-column: 1 / -1; height: 28px; margin: 0 0 -6px; }
+    #steuer { width: calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)); bottom: calc(var(--unten) + var(--fuss, 0px) + 24px); grid-template-columns: 5fr 3fr; } #strecke, #enden { grid-column: 1 / -1; } #enden b { display: inline; margin-right: 6px; }
+    #wahl { margin-right: calc(16px + env(safe-area-inset-right)); width: min(400px, 50vw); bottom: 8px; max-height: calc(100dvh - 16px); } #welten img { aspect-ratio: 2; }
   }
+  .raus, .raus body { background: transparent !important; color-scheme: normal !important; } .raus :is(#info, #steuer, #schilder, #quellen) { opacity: 0; pointer-events: none; transition-duration: .2s; }
   #schilder { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
   .schild { position: absolute; left: 0; top: 0; white-space: pre; text-align: center; font-weight: 600; font-size: 12px; line-height: 1.2; padding: 4px 9px; border-radius: 12px; background: var(--blatt); box-shadow: 0 0 0 .5px #0000001a, 0 1px 5px #0003; }
   .schild.halt { font-size: 14px; padding: 6px 12px; border-radius: 15px; } .schild.zug { background: var(--chip); color: var(--chiptext); }
@@ -52,7 +62,8 @@
   <div id="neben"><p id="tempo" class="klein"></p><p id="art" class="klein"></p></div>
 </section>
 <section class="glas" id="steuer" aria-label="Zeit und Ansicht">
-  <input type="range" id="leiste" aria-label="Zeitpunkt der Fahrt" min="0" max="1" step="1" value="0">
+  <div id="strecke"><div id="linie" aria-hidden="true"><i></i><svg viewBox="0 0 46 22"><path class="huelle" d="M3.500 3.500h26c7 0 12.500 5 13.500 10.500.4 2.500-1 4.500-3.500 4.500h-36a2 2 0 01-2-2v-11a2 2 0 012-2z"/><path class="band" d="M1.500 12.500h41c.6 1 .7 2 .5 3h-41.500z"/><path class="glas2" d="M5 6.500h5v4H5zM12.500 6.500h5v4h-5zM20 6.500h5v4h-5zM29 6.500c5 0 8.500 2 10.500 4H29z"/></svg></div><output id="blase" hidden></output><input type="range" id="leiste" aria-label="Zeitpunkt der Fahrt" min="0" max="1" step="1" value="0"></div>
+  <div id="enden"></div>
   <div class="wahl" id="lauf">
     <button type="button" data-tempo="0" aria-pressed="false">Pause</button>
     <button type="button" data-tempo="1" aria-pressed="true">1×</button>
@@ -62,22 +73,17 @@
   </div>
   <div class="umbruch">
   <button type="button" id="ganz" class="neben">Ganze Strecke</button>
-  <details id="wahl">
-    <summary class="neben"><span>Ansicht</span></summary>
-    <fieldset><legend>Welt</legend><div class="wahl" data-wahl="welt">
-      <button type="button" value="karte">Karte</button><button type="button" value="teppich">Teppich</button><button type="button" value="flach">Sparsam</button><button type="button" value="holz">Holz</button><button type="button" value="strecke">Strecke</button></div></fieldset>
-    <fieldset id="blickwahl"><legend>Blick</legend><div class="wahl" data-wahl="blick">
-      <button type="button" value="karte">Von oben</button><button type="button" value="mit">Mitfahren</button></div></fieldset>
-    <fieldset id="stilwahl"><legend>Stil (gemalt braucht mehr Leistung)</legend><div class="wahl" data-wahl="stil">
-      <button type="button" value="klar">Klar</button><button type="button" value="gemalt">Gemalt</button></div></fieldset>
-    <fieldset><legend>Licht</legend><div class="wahl" data-wahl="licht">
-      <button type="button" value="auto">Wie draußen</button><button type="button" value="tag">Tag</button><button type="button" value="nacht">Nacht</button></div></fieldset>
-    <p class="klein">Baureihen je Linie nach <a href="https://de.wikipedia.org/wiki/Liste_der_Intercity-Express-Linien">Wikipedia</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de">CC BY-SA 4.0</a>). Der echte Zug kann abweichen.</p>
-  </details>
+  <button type="button" class="neben" id="ansicht" popovertarget="wahl">Ansicht</button>
   </div>
 </section>
+<div id="wahl" class="glas" popover role="dialog" aria-label="Ansicht">
+  <fieldset><legend>Welt</legend><div id="welten" data-wahl="welt"><button type="button" value="karte"><img src="bilder/welt-karte.webp" alt="" width="88" height="88">Karte</button><button type="button" value="teppich"><img src="bilder/welt-teppich.webp" alt="" width="88" height="88">Teppich</button><button type="button" value="flach"><img src="bilder/welt-flach.webp" alt="" width="88" height="88">Sparsam</button><button type="button" value="holz"><img src="bilder/welt-holz.webp" alt="" width="88" height="88">Holz</button><button type="button" value="strecke"><img src="bilder/welt-strecke.webp" alt="" width="88" height="88">Strecke</button></div></fieldset>
+  <fieldset id="blickwahl"><legend>Blick</legend><div class="wahl" data-wahl="blick"><button type="button" value="karte">Von oben</button><button type="button" value="mit">Mitfahren</button></div></fieldset>
+  <fieldset><legend>Licht</legend><div class="wahl" data-wahl="licht"><button type="button" value="auto">Wie draußen</button><button type="button" value="tag">Tag</button><button type="button" value="nacht">Nacht</button></div></fieldset>
+  <button type="button" class="haupt" popovertarget="wahl" popovertargetaction="hide">Fertig</button>
+</div>
 <button type="button" id="quellen" popovertarget="quelle">© GeoBasis-DE / BKG, OpenStreetMap</button>
-<div id="quelle" class="glas" popover>Karte © GeoBasis-DE / <a target="_blank" href="https://www.bkg.bund.de">BKG</a> 2026, <a target="_blank" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, Daten verändert.<br>Fahrten und Strecken: <a target="_blank" href="https://transitous.org/sources/">Transitous</a>, <a target="_blank" href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>.<br>Orte berechnet, ohne Gewähr.<br><a target="_blank" href="bib/lizenzen.txt">Lizenzen der Bibliotheken</a></div>
+<div id="quelle" class="glas" popover>Karte © GeoBasis-DE / <a target="_blank" href="https://www.bkg.bund.de">BKG</a> 2026, <a target="_blank" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, Daten verändert.<br>Fahrten und Strecken: <a target="_blank" href="https://transitous.org/sources/">Transitous</a>, <a target="_blank" href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>.<br>Baureihen je Linie: <a target="_blank" href="https://de.wikipedia.org/wiki/Liste_der_Intercity-Express-Linien">Wikipedia</a>, <a target="_blank" href="https://creativecommons.org/licenses/by-sa/4.0/deed.de">CC BY-SA 4.0</a>. Der echte Zug kann abweichen.<br>Orte berechnet, ohne Gewähr.<br><a target="_blank" href="bib/lizenzen.txt">Lizenzen der Bibliotheken</a></div>
 <script type="module" src="welt.js"></script>
 </body>
 </html>
