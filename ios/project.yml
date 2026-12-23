@@ -1,0 +1,77 @@
+# Bahn-Navi fürs iPhone. Das Xcode-Projekt entsteht daraus (XcodeGen) auf dem Mac-Runner: .github/workflows/iphone.yml
+name: BahnNavi
+options:
+  bundleIdPrefix: de.nojo
+  developmentLanguage: de
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+targets:
+  BahnNavi:
+    type: application
+    platform: iOS
+    sources:
+      - path: BahnNavi
+        excludes: [kern.js]
+      - path: BahnNavi/kern.js
+        buildPhase: resources
+    postBuildScripts:
+      - name: Webseiten einpacken
+        basedOnDependencyAnalysis: false
+        # 3D-Karte und Live-Hilfe kommen unverändert aus dem Hauptordner, es gibt keine zweite Fassung
+        script: |
+          ziel="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/web"
+          rm -rf "$ziel" && mkdir -p "$ziel" && cd "$SRCROOT/.."
+          for d in welt.html index.html stil.css icon-192.png *.js; do case "$d" in *.test.js) ;; *) cp "$d" "$ziel/" ;; esac; done
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.nojo.bahnnavi
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: BahnNavi/Info.plist
+      properties:
+        CFBundleDisplayName: Bahn-Navi
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: de
+        ITSAppUsesNonExemptEncryption: false
+        NSLocationWhenInUseUsageDescription: Bahn-Navi sucht damit die Haltestelle in deiner Nähe. In der Sammlung steht nur die Haltestelle, nie dein Standort.
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+  BahnNaviTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: BahnNavi
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.nojo.bahnnavi.tests
+        GENERATE_INFOPLIST_FILE: YES
+  BahnNaviUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: BahnNavi
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.nojo.bahnnavi.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  BahnNavi:
+    build:
+      targets:
+        BahnNavi: all
+        BahnNaviTests: [test]
+        BahnNaviUITests: [test]
+    test:
+      targets: [BahnNaviTests, BahnNaviUITests]
+      commandLineArguments: { "-beispiel": true }

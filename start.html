@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Bahn-Navi">
+<meta name="theme-color" content="#ffffff">
+<title>Bahn-Navi</title>
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="start.css">
+<link rel="modulepreload" href="start.js">
+<link rel="modulepreload" href="api.js">
+<link rel="modulepreload" href="kern.js">
+<link rel="modulepreload" href="teile.js">
+<link rel="modulepreload" href="fahrkarte.js">
+<link rel="modulepreload" href="zugarten.js">
+<link rel="modulepreload" href="zeichnung.js">
+</head>
+<body>
+<h1 class="unsichtbar">Bahn-Navi</h1>
+<div class="seite">
+  <button type="button" id="held" aria-describedby="heldtext">
+    <span id="buehne">
+      <span id="himmel"><span id="sonne"></span></span>
+      <span id="szene"><span id="klapp"></span></span>
+      <span id="heldtext"><span id="zugtext">Zug wird gesucht …</span><b id="dreid">In 3D ansehen</b></span>
+    </span>
+  </button>
+
+  <main>
+    <form id="automat" autocomplete="off">
+      <div class="felder">
+        <div class="feld"><label for="von">Von</label><input id="von" type="text" placeholder="Bahnhof oder Adresse" enterkeyhint="search"><button type="button" id="hier">Hier</button><ul class="treffer" id="vontreffer"></ul></div>
+        <div class="feld"><label for="nach">Nach</label><input id="nach" type="text" placeholder="Bahnhof oder Adresse" enterkeyhint="search"><ul class="treffer" id="nachtreffer"></ul></div>
+        <button type="button" id="tausch" aria-label="Start und Ziel tauschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v15M4 8l4-4 4 4M16 20V5M12 16l4 4 4-4"/></svg></button>
+      </div>
+      <div class="reihe">
+        <button type="button" id="zeitknopf" aria-expanded="false" aria-controls="zeitwahl">Jetzt</button>
+        <label class="chip"><input type="checkbox" id="nurnah"><span>Nahverkehr</span></label>
+        <button type="submit" id="drucken">Drucken</button>
+      </div>
+      <div class="reihe" id="zeitwahl" hidden>
+        <select id="art" aria-label="Abfahrt oder Ankunft"><option value="ab">Abfahrt</option><option value="an">Ankunft</option></select>
+        <input type="datetime-local" id="zeit" aria-label="Zeitpunkt">
+        <button type="button" id="jetzt">Jetzt</button>
+      </div>
+      <div id="anzeige"><p id="meldung" role="status">Wohin soll es gehen?</p><div id="zeiten" hidden></div></div>
+      <div id="schlitz" aria-hidden="true"><i></i></div>
+    </form>
+    <section id="ausgabe" aria-label="Fahrkarte" hidden><div id="schacht"></div></section>
+    <div id="taten" class="reihe" hidden></div>
+  </main>
+
+  <section id="sammlung">
+    <header><h2>Sammlung</h2><p id="summe"></p></header>
+    <div class="reihe" id="sicht" role="group" aria-label="Sammlung anzeigen als"><button type="button" value="strecken" aria-pressed="true">Strecken</button><button type="button" value="fahrten" aria-pressed="false">Alle Fahrten</button></div>
+    <p id="leer">Hier landen deine gesammelten Fahrkarten. Tippst du später eine an, wird dieselbe Strecke neu gedruckt.</p>
+    <ul id="abschnitte"></ul>
+  </section>
+
+  <footer>Prototyp, kein Fahrkartenverkauf. Fahrplan und Echtzeit: <a href="https://transitous.org/sources/">Transitous und Quellen</a>, <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>. Alle Zeiten ohne Gewähr. Deine Sammlung bleibt auf diesem Gerät.</footer>
+</div>
+<script type="module" src="start.js"></script>
+</body>
+</html>

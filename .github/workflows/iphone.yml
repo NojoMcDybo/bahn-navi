@@ -1,0 +1,50 @@
+# iPhone-App (ios/): Rechenkern prüfen, dann auf dem Mac bauen, testen und Bilder aus dem Simulator ablegen.
+name: iPhone
+on:
+  push:
+    paths: ['ios/**', '*.js', 'welt.html', 'index.html', 'stil.css', '.github/workflows/iphone.yml']
+permissions:
+  contents: read
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  kern: # günstiger Linux-Lauf zuerst
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node --test
+  bauen:
+    needs: kern
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Projekt erzeugen
+        run: brew install xcodegen && xcodegen generate
+      - name: Simulator starten
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=[x for r,l in json.load(sys.stdin)['devices'].items() if 'iOS' in r for x in l if x['name'].startswith('iPhone')];print(next((x['udid'] for x in d if x['name'].endswith('Pro')),d[0]['udid']))")
+          echo "SIM=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID"
+          xcrun simctl status_bar "$ID" override --time 9:41 --batteryLevel 100 || true
+      - name: Bauen und testen
+        run: |
+          set -o pipefail
+          xcodebuild test -project BahnNavi.xcodeproj -scheme BahnNavi -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" -resultBundlePath "$RUNNER_TEMP/test.xcresult" CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/bau.log" | grep -E "error:|warning: .*(BahnNavi|Tests)/|Test Case.*(failed|passed)|XCTAssert|Executed|BUILD|TEST" || { tail -60 "$RUNNER_TEMP/bau.log"; exit 1; }
+      - name: Bilder aus dem Bedientest
+        if: always()
+        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/test.xcresult" --output-path "$RUNNER_TEMP/bilder" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilder
+          path: ${{ runner.temp }}/bilder
+          if-no-files-found: ignore
+          retention-days: 7

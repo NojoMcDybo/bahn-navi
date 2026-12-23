@@ -1,0 +1,27 @@
+import XCTest
+
+/// Einmal durch den Alltag: drucken, sammeln, Sammlung ansehen, 3D auf und zu
+@MainActor final class BedienTest: XCTestCase {
+    private let app = XCUIApplication()
+    private func bild(_ name: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+    private func tippe(_ name: String, _ warten: Double = 6) { let k = app.buttons[name].firstMatch; XCTAssertTrue(k.waitForExistence(timeout: warten), name); k.tap() }
+
+    func testDruckenUndSammeln() {
+        continueAfterFailure = false
+        app.launchArguments = ["-beispiel"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Fahrkarte drucken"].waitForExistence(timeout: 10))
+        sleep(3); bild("1-start")
+        tippe("Fahrkarte drucken")
+        sleep(1); bild("2-druckt")
+        XCTAssertTrue(app.buttons["Sammeln"].waitForExistence(timeout: 8)); sleep(2)
+        bild("3-karte")
+        XCTAssertTrue(app.buttons["Live-Hilfe"].isHittable)
+        tippe("Sammeln")
+        XCTAssertTrue(app.buttons["Fahrkarte drucken"].waitForExistence(timeout: 6)); sleep(1)
+        bild("4-danach")
+        tippe("Sammlung")
+        XCTAssertTrue(app.staticTexts["1 geplant"].waitForExistence(timeout: 4))
+        bild("5-sammlung")
+    }
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { knappeChance, antwortGilt, echtzeitVerloren, besteWeiterfahrt, empfehlung, hinweis, naechsteHalte, polylinie, strecke, punktBei, haltMeter, wegAnteil, meterZurZeit } from './kern.js';
+import { knappeChance, antwortGilt, echtzeitVerloren, besteWeiterfahrt, empfehlung, hinweis, naechsteHalte, polylinie, strecke, punktBei, haltMeter, wegAnteil, meterZurZeit, sonnenhoehe, ortsname, umsteigeText, verbinden } from './kern.js';
 
 const T = (hm) => `2026-12-22T${hm}:00Z`;
 const ziel = { lat: 51.956, lon: 7.635 };
@@ -104,4 +104,26 @@ test('Bewegung ist monoton, startet bei 0, endet bei 1 und steht am Bahnsteig', 
   assert.equal(meterZurZeit(plan, 130e3), 1000);
   assert.equal(meterZurZeit(plan, -5), 0);
   assert.equal(meterZurZeit(plan, 9e9), 3000);
+});
+
+test('Sonnenhöhe: Mittag im Sommer und Winter, Sonnenuntergang', () => {
+  const berlin = { lat: 52.52, lon: 13.405 }, bielefeld = { lat: 52.03, lon: 8.53 }, nahe = (a, b) => assert.ok(Math.abs(a - b) < 1, `${a} statt ${b}`);
+  nahe(sonnenhoehe(Date.parse('2026-06-21T11:08:00Z'), berlin), 60.9);
+  nahe(sonnenhoehe(Date.parse('2026-12-22T11:25:00Z'), bielefeld), 14.5);
+  nahe(sonnenhoehe(Date.parse('2026-12-22T15:12:00Z'), bielefeld), -0.8);
+});
+
+test('Ortsname ohne Bahnhofszusatz', () => {
+  assert.deepEqual(['Hamm (Westf), Hauptbahnhof', 'S+U Berlin Hauptbahnhof', 'Köln Hbf', 'Bielefeld, Brackwede Bahnhof', 'Bad Oeynhausen'].map(ortsname), ['Hamm (Westf)', 'Berlin', 'Köln', 'Bielefeld, Brackwede', 'Bad Oeynhausen']);
+});
+test('Umsteigeschild warnt bei knappem oder verpasstem Anschluss', () => {
+  assert.deepEqual([-1, 0, 3, 4].map(umsteigeText), ['Anschluss verpasst', 'Knapper Umstieg', 'Knapper Umstieg', 'Hier umsteigen']);
+});
+test('Teilstrecken werden am Halt zu einer durchgehenden Fahrt', () => {
+  const q = (lon) => ({ lat: 52, lon }), [a, b] = [{ p: [q(7), q(7.01)], ab: 0, an: 60, spaet: 1 }, { p: [q(7.01), q(7.03)], ab: 90, an: 200, spaet: 2 }];
+  const [f, ...rest] = verbinden([b, a]);
+  assert.equal(rest.length, 0); assert.equal(f.spaet, 2); assert.equal(f.plan.length, 3);
+  assert.ok(Math.abs(f.plan[1].m * 3 - f.str.laenge) < 1); assert.equal(f.plan[2].m, f.str.laenge);
+  assert.equal(meterZurZeit(f.plan, 75), f.plan[1].m); // steht am Halt
+  assert.equal(verbinden([a, { ...b, p: [q(8), q(8.1)] }]).length, 2); // Lücke bleibt Lücke
 });

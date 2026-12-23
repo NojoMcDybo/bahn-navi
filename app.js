@@ -1,48 +1,15 @@
-import { hole, iso, zuege, fahrtHolen, orte } from './api.js';
+import { hole, iso, zuege, fahrtHolen } from './api.js';
+import { uhr, dauer, merken, lesen, el, treffer, suche } from './teile.js';
 import { knappeChance, antwortGilt, kurz, NAHVERKEHR, echtzeitVerloren, naechsteHalte, besteWeiterfahrt, empfehlung, hinweis, minuten, zugName, meter, polylinie, strecke, punktBei, wegAnteil } from './kern.js';
 
 const $ = (id) => document.getElementById(id);
 const SCHIENE = ['HIGHSPEED_RAIL', 'LONG_DISTANCE', 'NIGHT_RAIL', 'REGIONAL_FAST_RAIL', 'REGIONAL_RAIL', 'SUBURBAN'];
-const uhr = (t) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-const dauer = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`);
 
-const merken = (k, v) => localStorage.setItem('bahn-navi:' + k, JSON.stringify(v));
-const lesen = (k) => { try { return JSON.parse(localStorage.getItem('bahn-navi:' + k)); } catch { return null; } };
 const s = { zug: lesen('zug'), ziel: lesen('ziel'), nurnah: lesen('nurnah') ?? false, plan: lesen('plan') };
 
-function el(art, eig = {}, ...kinder) {
-  const e = Object.assign(document.createElement(art), eig);
-  e.append(...kinder.filter((k) => k != null));
-  return e;
-}
 function melde(text) { $('meldung').textContent = text ?? ''; $('meldung').hidden = !text; $('meldung').className = text?.endsWith('…') ? 'klein' : 'warn'; }
 
 // ---------- Auswahl ----------
-function treffer(ul, eintraege, leer) {
-  ul.replaceChildren(...(eintraege.length
-    ? eintraege.map((x) => el('li', {}, el('button', { type: 'button', onclick: x.tun }, el('span', { textContent: x.text }), el('small', { textContent: x.neben }))))
-    : [el('li', { className: 'klein', textContent: leer })]));
-}
-
-function suche(feld, ul, typ, waehlen) {
-  let uhrwerk, nr = 0;
-  feld.addEventListener('input', () => {
-    clearTimeout(uhrwerk);
-    const text = feld.value.trim(), meine = ++nr;
-    if (text.length < 3) { ul.replaceChildren(); return; }
-    uhrwerk = setTimeout(async () => {
-      try {
-        const funde = await orte(text, typ);
-        if (meine !== nr) return;
-        const gesehen = new Set();
-        treffer(ul, funde.map((o) => ({ o, ort: (o.areas ?? []).find((a) => a.default)?.name ?? '' }))
-          .filter(({ o, ort }) => !gesehen.has(o.name + ort) && gesehen.add(o.name + ort)).slice(0, 6)
-          .map(({ o, ort }) => ({ text: o.name, neben: ort, tun: () => { nr++; feld.value = ''; ul.replaceChildren(); waehlen(o); } })), 'Nichts gefunden.');
-      } catch (e) { melde(`Suche nicht möglich: ${e.message}`); }
-    }, 350);
-  });
-}
-
 const zugNehmen = (tripId, name, richtung) => {
   s.zug = { tripId, name, richtung }; s.plan = null;
   merken('zug', s.zug); merken('plan', null);
@@ -54,7 +21,7 @@ suche($('zielsuche'), $('zieltreffer'), null, (o) => {
   s.ziel = { name: o.name, lat: o.lat, lon: o.lon, id: o.type === 'STOP' ? o.id : `${o.lat},${o.lon}` };
   s.plan = null; merken('ziel', s.ziel); merken('plan', null);
   neu();
-});
+}, melde);
 
 suche($('zugsuche'), $('zugtreffer'), 'STOP', async (o) => {
   try {
@@ -66,7 +33,7 @@ suche($('zugsuche'), $('zugtreffer'), 'STOP', async (o) => {
       .map((x) => ({ text: `${zugName(x)} nach ${x.headsign}`, neben: `ab ${uhr(x.place.departure)}`, tun: () => zugNehmen(x.tripId, zugName(x), x.headsign) })),
     `Ab ${o.name} ist gerade kein passender Zug unterwegs.`);
   } catch (e) { melde(`Abfahrten nicht abrufbar: ${e.message}`); }
-});
+}, melde);
 
 /** Geschätzte Position eines Kartenabschnitts zum Zeitpunkt t. */
 function wo(x, t) {
@@ -166,6 +133,8 @@ function knappZeile({ halt, weiter: w }, best) {
 function zeige(zeilen) {
   const chance = knappeChance(zeilen), best = empfehlung(zeilen), wechsel = hinweis(zeilen, s.plan);
   $('tipp').hidden = !best;
+  const zug1 = best?.weiter.linien[0]; // die 3D-Welt zeigt den empfohlenen Umstieg als zweite Schiene
+  $('dreid').href = 'welt.html?' + new URLSearchParams({ trip: s.zug.tripId, ...(zug1?.tripId && { halt: best.halt.name, um: zug1.tripId, von: zug1.von, nach: zug1.nach, linie: kurz(zug1.name) }) });
   if (best) {
     const w = best.weiter, erste = w.linien[0];
     const kopf = wechsel ? (wechsel.gewinn ? `Früher raus: ${best.halt.name} spart ${dauer(wechsel.gewinn)}` : `Dein Plan klappt nicht mehr. Steig in ${best.halt.name} aus`)
@@ -207,7 +176,7 @@ function neu() {
   $('zugwahl').hidden = !!s.zug; $('zielsuche').hidden = !!s.ziel;
   $('nurnah').checked = s.nurnah;
   $('dreid').hidden = !s.zug;
-  if (s.zug) $('dreid').href = 'strecke.html?' + new URLSearchParams({ trip: s.zug.tripId });
+  if (s.zug) $('dreid').href = 'welt.html?' + new URLSearchParams({ trip: s.zug.tripId });
   $('halte').hidden = $('tipp').hidden = true;
   lauf++;
   melde(s.zug && s.ziel ? 'Rechne alle Ausstiege durch …' : null);
