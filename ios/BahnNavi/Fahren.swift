@@ -415,10 +415,10 @@ private struct Scheibe: View, Animatable {
             HStack(alignment: .firstTextBaseline, spacing: 1) {
                 Text(uhr(x.ab)).font(.system(size: 17, weight: .semibold))
                 if x.spaetAb > 0 { Text("+\(x.spaetAb)").font(.system(size: 10, weight: .semibold)).foregroundStyle(an ? Color(hell: 0xFF8A80, dunkel: 0xD70015) : .rotText) }
-            }.offset(y: an ? 0 : 7)
-            Text(dauer(minuten(x.an, x.ab))).font(.system(size: 11)).opacity(an ? 1 : 0)
+            }.animation(.easeOut(duration: 0.15)) { $0.offset(y: an ? 0 : 7) } // nur die Lage, die Farbe wechselt sofort, sonst steht das Fenster kurz leer
+            Text(dauer(minuten(x.an, x.ab))).font(.system(size: 11)).animation(.easeOut(duration: 0.15)) { $0.opacity(an ? 1 : 0) }
         }
         .lineLimit(1).minimumScaleFactor(0.7).monospacedDigit().foregroundStyle(an ? Color(uiColor: .systemBackground) : .primary)
-        .padding(.horizontal, 3).frame(width: 63, height: 44).animation(.easeOut(duration: 0.15), value: an)
+        .padding(.horizontal, 3).frame(width: 63, height: 44)
     }
 }
