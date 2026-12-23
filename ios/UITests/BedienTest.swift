@@ -71,7 +71,12 @@ import XCTest
         // Den Namen setzt welt.js, also laufen three.js und die Kachelleser
         XCTAssertTrue(app.webViews.descendants(matching: .any)["Zurück zur Startseite"].firstMatch.waitForExistence(timeout: 40))
         sleep(30); bild("11-3d") // der Simulator lädt 3D langsam
-        for name in ["Ansicht", "Tag", "Fertig"] { app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch.tap() }
+        func knopf(_ name: String) -> XCUIElement { app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch }
+        for (name, danach) in [("Ansicht", "Tag"), ("Tag", "Fertig"), ("Fertig", "Ansicht")] {
+            knopf(name).tap() // zeichnet der Simulator sehr langsam, geht ein Tipp verloren, dann genau einmal nachfassen
+            if !knopf(danach).waitForExistence(timeout: 15) { knopf(name).tap() }
+            XCTAssertTrue(knopf(danach).waitForExistence(timeout: 15), "\(name) öffnet \(danach)")
+        }
         sleep(12); bild("11b-3d-tag"); sleep(30); bild("11c-3d-spaeter")
     }
 
