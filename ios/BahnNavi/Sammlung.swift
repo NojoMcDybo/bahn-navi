@@ -12,7 +12,7 @@ struct SammlungSeite: View {
                         Picker("Ansicht", selection: $alle) { Text("Strecken").tag(false); Text("Alle Fahrten").tag(true) }.pickerStyle(.segmented)
                         LazyVGrid(columns: [GridItem(spacing: 12), GridItem()], spacing: 12) {
                             if alle {
-                                ForEach(lager.sammlung.sorted { $0.ab > $1.ab }) { k in NavigationLink(value: k) { Abriss(karte: k, oben: zustand(k), rechts: tag(k.ab)) } }
+                                ForEach(lager.sammlung.sorted { $0.ab > $1.ab }) { k in NavigationLink(value: k) { Abriss(karte: k, oben: zustand(k), rechts: tagText(k.ab)) } }
                             } else {
                                 ForEach(Kern.stapel(lager.sammlung), id: \.karte.id) { s in
                                     Button { Task { await lager.nochmal(s.karte) } } label: { Abriss(karte: s.karte, oben: s.zahl == 1 ? "1 Fahrt" : "\(s.zahl) Fahrten", rechts: "") }
@@ -62,7 +62,7 @@ struct AlteKarte: View {
                 Button("Nochmal drucken") { Task { await lager.nochmal(karte) } }.buttonStyle(Hauptknopf()).frame(width: 313)
             }.frame(maxWidth: .infinity).padding(.vertical, 24)
         }
-        .background(Color.grund).navigationTitle(tag(karte.ab)).navigationBarTitleDisplayMode(.inline)
+        .background(Color.grund).navigationTitle(tagText(karte.ab)).navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem { Button("Löschen", systemImage: "trash") { fragen = true } } }
         .confirmationDialog("Diese Fahrkarte aus der Sammlung löschen?", isPresented: $fragen, titleVisibility: .visible) { Button("Löschen", role: .destructive) { if lager.loeschen(karte) { zu() } } }
     }

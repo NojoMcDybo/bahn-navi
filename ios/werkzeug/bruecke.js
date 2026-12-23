@@ -11,7 +11,9 @@ export { ortsname, stapel, sammeln, summe, zustand, zugDerKarte, minuten };
 const startHalt = (it, von) => { const h = it.legs.find((l) => l.tripId)?.from; return von.hier && h ? { name: h.name, lat: h.lat, lon: h.lon, id: h.stopId ?? `${h.lat},${h.lon}` } : von; };
 export function verbindungen(antwort, von, nach, jetzt) {
   const karten = (antwort.itineraries ?? []).map((it) => karteAus(it, startHalt(it, von), nach)).filter(Boolean).map((k) => ({ ...k, stand: jetzt })).sort((a, b) => a.ab - b.ab || a.an - b.an).slice(0, 4);
-  return { karten, weiter: antwort.nextPageCursor || null, zuFuss: !karten.length && !!antwort.direct?.length };
+  // Gedruckt wird die früheste Ankunft, bei Gleichstand die spätere Abfahrt
+  const beste = karten.reduce((b, k, i) => (k.an < karten[b].an || (k.an === karten[b].an && k.ab > karten[b].ab) ? i : b), 0);
+  return { karten, beste, weiter: antwort.nextPageCursor || null, zuFuss: !karten.length && !!antwort.direct?.length };
 }
 export function treffer(orte) {
   const gesehen = new Set();

@@ -120,7 +120,7 @@ struct Fahren: View {
                 if let z, meiner {
                     let bis = minuten(z.ab ?? jetzt, jetzt)
                     HStack(spacing: 4) {
-                        Text(bis > 90 ? "Abfahrt \(tag(z.ab ?? 0)), \(uhr(z.ab ?? 0))" : bis > 0 ? "Abfahrt in \(bis) min" : "Ankunft \(uhr(z.an ?? 0))").foregroundStyle(.white.opacity(0.7))
+                        Text(bis > 90 ? "Abfahrt \(tagText(z.ab ?? 0)), \(uhr(z.ab ?? 0))" : bis > 0 ? "Abfahrt in \(bis) min" : "Ankunft \(uhr(z.an ?? 0))").foregroundStyle(.white.opacity(0.7))
                         if bis > 0, spaet > 0 { Text("\(spaet) min später").foregroundStyle(Color(red: 1, green: 0.62, blue: 0.56)) } else if bis > 0, z.live == true { Text("pünktlich").foregroundStyle(.green) }
                     }.font(.footnote)
                 } else if let z { Text("Gerade unterwegs, nächster Halt \(z.naechster ?? "")").font(.footnote).foregroundStyle(.white.opacity(0.7)) }
@@ -187,7 +187,7 @@ struct Fahren: View {
     }
     private var zeitText: String {
         let t = lager.zeit.timeIntervalSince1970 * 1000
-        return (lager.zeitart == .jetzt ? "Jetzt" : "\(lager.zeitart.rawValue) \(tag(t)), \(uhr(t))") + (lager.nurNah ? ", nur Nahverkehr" : ", alle Züge")
+        return (lager.zeitart == .jetzt ? "Jetzt" : "\(lager.zeitart.rawValue) \(tagText(t)), \(uhr(t))") + (lager.nurNah ? ", nur Nahverkehr" : ", alle Züge")
     }
 
     // MARK: Drucken und Sammeln
@@ -200,7 +200,7 @@ struct Fahren: View {
                 .frame(maxWidth: .infinity).padding(.bottom, 24)
         }
         .scrollDisabled(!fertig).scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom, spacing: 0) { taten(k, m).padding(.bottom, m.unten + 8).opacity(fertig ? 1 : 0).allowsHitTesting(fertig) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { taten(k, m).padding(.top, 24).padding(.bottom, m.unten + 8).background { LinearGradient(stops: [.init(color: .grund.opacity(0), location: 0), .init(color: .grund, location: 0.25)], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }.opacity(fertig ? 1 : 0).allowsHitTesting(fertig) }
         .padding(.top, 14)
     }
     private func taten(_ k: Karte, _ m: Mass) -> some View {

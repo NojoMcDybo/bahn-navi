@@ -16,7 +16,9 @@ test('die eingecheckte kern.js ist aktuell', () => assert.equal(readFileSync(ZIE
 test('Suche: sortiert, Standort wird zur Haltestelle, zu Fuß erkannt', () => {
   const r = ruf('verbindungen', { itineraries: [it(fahrt('B', 30, 60, 'Hamm', 'Köln')), it(fuss(-5, 0), fahrt('A', 0, 40, 'Hamm', 'Köln'))], nextPageCursor: 'w' }, von, nach, T);
   assert.deepEqual(r.karten.map((k) => k.abschnitte.find((a) => a.art === 'fahrt').tripId), ['A', 'B']); assert.equal(r.karten[0].von.name, 'Hamm'); assert.equal(r.weiter, 'w'); assert.equal(JSON.stringify(r).includes('Mein Standort'), false);
-  assert.deepEqual(ruf('verbindungen', { itineraries: [], direct: [{}] }, von, nach, T), { karten: [], weiter: null, zuFuss: true });
+  assert.deepEqual(ruf('verbindungen', { itineraries: [], direct: [{}] }, von, nach, T), { karten: [], beste: 0, weiter: null, zuFuss: true });
+  const beste = (...l) => ruf('verbindungen', { itineraries: l.map(([a, b]) => it(fahrt(`${a}`, a, b, 'x', 'y'))) }, von, nach, T).beste;
+  assert.equal(beste([0, 112], [2, 82], [30, 120]), 1); assert.equal(beste([0, 60], [10, 60]), 1); assert.equal(beste([0, 40], [10, 60]), 0);
 });
 test('Weg: Fußwege, knapper Umstieg und verpasster Anschluss', () => {
   const zeilen = (...l) => ruf('weg', ruf('verbindungen', { itineraries: [it(...l)] }, von, nach, T).karten[0]).zeilen.map((x) => [x.art, x.text, x.knapp ?? x.gleis]);

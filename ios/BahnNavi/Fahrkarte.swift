@@ -53,7 +53,7 @@ struct Fahrkarte: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(f.count > 2 ? "\(f.count - 1) Umstiege" : f.compactMap(\.name).joined(separator: ", ")).fontWeight(.semibold).foregroundStyle(Color.rot)
-                Spacer(); Text(tag(karte.ab)).foregroundStyle(.secondary)
+                Spacer(); Text(tagText(karte.ab)).foregroundStyle(.secondary)
             }.font(.footnote).lineLimit(1)
             Spacer(minLength: 4)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 2) {

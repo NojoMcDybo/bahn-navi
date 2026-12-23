@@ -27,7 +27,7 @@ struct Karte: Codable, Hashable, Identifiable {
     var striche: [[Double]]
     var fahrten: [Abschnitt] { abschnitte.filter { $0.art == "fahrt" } }
 }
-struct Verbindungen: Decodable { let karten: [Karte]; let weiter: String?; let zuFuss: Bool }
+struct Verbindungen: Decodable { let karten: [Karte]; let beste: Int; let weiter: String?; let zuFuss: Bool }
 struct Treffer: Decodable, Hashable { let ort: Ort; let neben: String }
 struct Stapel: Decodable, Hashable { let karte: Karte; let zahl: Int }
 struct Summe: Decodable { let fahrten, km, min: Int }
@@ -66,6 +66,6 @@ var jetzt: Double { (Date.now.timeIntervalSince1970 * 1000).rounded() }
 private let deutsch = Locale(identifier: "de_DE")
 func datum(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms / 1000) }
 func uhr(_ ms: Double) -> String { datum(ms).formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(deutsch)) }
-func tag(_ ms: Double) -> String { datum(ms).formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(deutsch)) }
+func tagText(_ ms: Double) -> String { datum(ms).formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(deutsch)) }
 func dauer(_ min: Int) -> String { min < 60 ? "\(min) min" : "\(min / 60) h \(min % 60) min" }
 func minuten(_ a: Double, _ b: Double) -> Int { Int(((a - b) / 60000).rounded()) }

@@ -67,11 +67,11 @@ enum Ablage {
             let text = try await Dienst.hole("v6/plan", p)
             guard meiner == lauf else { return }
             let v: Verbindungen = try Kern.ruf("verbindungen", text, Kern.json(von), Kern.json(nach), Kern.json(jetzt))
-            guard let erste = zeitart == .an ? v.karten.last : v.karten.first else {
+            guard !v.karten.isEmpty else {
                 meldung = v.zuFuss ? "Das ist so nah, dass du zu Fuß gehen kannst." : "Keine Verbindung gefunden. Versuch eine andere Zeit."; return
             }
             karten = v.karten; weiter = v.weiter
-            zeigen(erste)
+            zeigen(v.karten[zeitart == .an ? v.karten.count - 1 : v.beste])
         } catch { if meiner == lauf, !(error is CancellationError) { meldung = error.localizedDescription } }
     }
     func zeigen(_ k: Karte) { karte = k; zugSetzen(Kern.zugDerKarte(k), k) }

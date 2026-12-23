@@ -1,13 +1,17 @@
 # iPhone-App (ios/): Rechenkern prüfen, dann auf dem Mac bauen, testen und Bilder aus dem Simulator ablegen.
+# Ein Tag „testflight-<nummer>“ signiert und lädt zu TestFlight hoch. Dafür nötig: die Secrets ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8,
+# die Variable APPLE_TEAM_ID und eine App mit der Bundle-ID de.nojo.bahnnavi in App Store Connect.
 name: iPhone
 on:
   push:
+    branches: ['**']
+    tags: ['testflight-*']
     paths: ['ios/**', '*.js', 'welt.html', 'index.html', 'stil.css', '.github/workflows/iphone.yml']
 permissions:
   contents: read
 concurrency:
   group: iphone-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
 jobs:
   kern: # günstiger Linux-Lauf zuerst
     runs-on: ubuntu-latest
@@ -18,6 +22,7 @@ jobs:
         with: { node-version: 24 }
       - run: node --test
   bauen:
+    if: github.ref_type == 'branch'
     needs: kern
     runs-on: macos-26
     timeout-minutes: 30
@@ -37,10 +42,14 @@ jobs:
       - name: Bauen und testen
         run: |
           set -o pipefail
+          mkdir -p "$RUNNER_TEMP/bilder"
+          xcodebuild build-for-testing -quiet -project BahnNavi.xcodeproj -scheme BahnNavi -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning: .*(BahnNavi|Tests)/" | sort -u || true
+          xcrun simctl io "$SIM" recordVideo --codec h264 --force "$RUNNER_TEMP/bilder/ablauf.mp4" & FILM=$!
+          trap 'kill -INT $FILM 2>/dev/null; wait $FILM 2>/dev/null || true' EXIT
           xcodebuild test -project BahnNavi.xcodeproj -scheme BahnNavi -destination "id=$SIM" -derivedDataPath "$RUNNER_TEMP/dd" -resultBundlePath "$RUNNER_TEMP/test.xcresult" CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/bau.log" | grep -E "error:|warning: .*(BahnNavi|Tests)/|Test Case.*(failed|passed)|XCTAssert|Executed|BUILD|TEST" || { tail -60 "$RUNNER_TEMP/bau.log"; exit 1; }
       - name: Bilder aus dem Bedientest
         if: always()
-        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/test.xcresult" --output-path "$RUNNER_TEMP/bilder" || true
+        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/test.xcresult" --output-path "$RUNNER_TEMP/bilder/test" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -48,3 +57,65 @@ jobs:
           path: ${{ runner.temp }}/bilder
           if-no-files-found: ignore
           retention-days: 7
+  # Günstiger Linux-Lauf zuerst: falsche Schlüssel fallen auf, bevor der Mac baut
+  zugang:
+    if: github.ref_type == 'tag'
+    needs: kern
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TEAM: ${{ vars.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -c "import cryptography" 2>/dev/null || pip install --quiet --break-system-packages cryptography
+      - run: python3 werkzeug/zugang.py
+  testflight:
+    needs: zugang
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TEAM: ${{ vars.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Projekt erzeugen
+        run: brew install xcodegen && xcodegen generate
+      - name: Archiv bauen
+        # ohne Signatur, die kommt beim Export
+        run: |
+          xcodebuild archive -quiet -project BahnNavi.xcodeproj -scheme BahnNavi -configuration Release \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/BahnNavi.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Signieren und hochladen
+        run: |
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$KEY")
+          cat > "$RUNNER_TEMP/export.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/BahnNavi.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/export" -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+      - name: Schlüssel löschen
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8

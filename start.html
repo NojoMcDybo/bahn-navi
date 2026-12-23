@@ -3,65 +3,58 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-180.png">
-<meta name="apple-mobile-web-app-title" content="Bahn-Navi">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Bahn-Navi"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#ffffff">
 <title>Bahn-Navi</title>
-<link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="start.css">
-<link rel="modulepreload" href="start.js">
-<link rel="modulepreload" href="api.js">
-<link rel="modulepreload" href="kern.js">
-<link rel="modulepreload" href="teile.js">
-<link rel="modulepreload" href="fahrkarte.js">
-<link rel="modulepreload" href="zugarten.js">
-<link rel="modulepreload" href="zeichnung.js">
+<link rel="modulepreload" href="start.js"><link rel="modulepreload" href="api.js"><link rel="modulepreload" href="kern.js"><link rel="modulepreload" href="zugarten.js"><link rel="modulepreload" href="fahrkarte.js"><link rel="modulepreload" href="zeichnung.js"><link rel="modulepreload" href="ios/werkzeug/bruecke.js">
 </head>
 <body>
-<h1 class="unsichtbar">Bahn-Navi</h1>
-<div class="seite">
-  <button type="button" id="held" aria-describedby="heldtext">
-    <span id="buehne">
-      <span id="himmel"><span id="sonne"></span></span>
-      <span id="szene"><span id="klapp"></span></span>
-      <span id="heldtext"><span id="zugtext">Zug wird gesucht …</span><b id="dreid">In 3D ansehen</b></span>
-    </span>
-  </button>
-
-  <main>
-    <form id="automat" autocomplete="off">
-      <div class="felder">
-        <div class="feld"><label for="von">Von</label><input id="von" type="text" placeholder="Bahnhof oder Adresse" enterkeyhint="search"><button type="button" id="hier">Hier</button><ul class="treffer" id="vontreffer"></ul></div>
-        <div class="feld"><label for="nach">Nach</label><input id="nach" type="text" placeholder="Bahnhof oder Adresse" enterkeyhint="search"><ul class="treffer" id="nachtreffer"></ul></div>
-        <button type="button" id="tausch" aria-label="Start und Ziel tauschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v15M4 8l4-4 4 4M16 20V5M12 16l4 4 4-4"/></svg></button>
-      </div>
-      <div class="reihe">
-        <button type="button" id="zeitknopf" aria-expanded="false" aria-controls="zeitwahl">Jetzt</button>
-        <label class="chip"><input type="checkbox" id="nurnah"><span>Nahverkehr</span></label>
-        <button type="submit" id="drucken">Drucken</button>
-      </div>
-      <div class="reihe" id="zeitwahl" hidden>
-        <select id="art" aria-label="Abfahrt oder Ankunft"><option value="ab">Abfahrt</option><option value="an">Ankunft</option></select>
-        <input type="datetime-local" id="zeit" aria-label="Zeitpunkt">
-        <button type="button" id="jetzt">Jetzt</button>
-      </div>
-      <div id="anzeige"><p id="meldung" role="status">Wohin soll es gehen?</p><div id="zeiten" hidden></div></div>
-      <div id="schlitz" aria-hidden="true"><i></i></div>
-    </form>
-    <section id="ausgabe" aria-label="Fahrkarte" hidden><div id="schacht"></div></section>
-    <div id="taten" class="reihe" hidden></div>
-  </main>
-
-  <section id="sammlung">
-    <header><h2>Sammlung</h2><p id="summe"></p></header>
-    <div class="reihe" id="sicht" role="group" aria-label="Sammlung anzeigen als"><button type="button" value="strecken" aria-pressed="true">Strecken</button><button type="button" value="fahrten" aria-pressed="false">Alle Fahrten</button></div>
-    <p id="leer">Hier landen deine gesammelten Fahrkarten. Tippst du später eine an, wird dieselbe Strecke neu gedruckt.</p>
-    <ul id="abschnitte"></ul>
+<div id="app" data-seite="fahren">
+  <section id="fahren" class="seite" aria-label="Fahren">
+    <div id="buehne" aria-hidden="true"><div id="himmel"><span id="gestirn"></span></div><div id="szene"></div></div>
+    <h1>Wohin?</h1>
+    <button id="held" type="button" aria-label="Zug in 3D ansehen" disabled><span id="anzeige"></span></button>
+    <div id="warten" hidden><b></b><span></span><small>Karte wird geladen …</small><button type="button">Abbrechen</button></div>
+    <div id="bogen">
+      <form id="formular">
+        <div class="blatt orte">
+          <button type="button" class="ort" id="von"><small>Von</small><b></b></button>
+          <button type="button" class="ort" id="nach"><small>Nach</small><b></b></button>
+          <button type="button" id="tausch" class="rund" aria-label="Start und Ziel tauschen"><svg viewBox="0 0 24 24"><path d="M8 5v14M8 5L4.500 8.500M8 5l3.500 3.500M16 19V5M16 19l-3.500-3.500M16 19l3.500-3.500"/></svg></button>
+        </div>
+        <button type="button" class="blatt zeile" id="zeitknopf"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/></svg><span></span><svg class="pfeil" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="haupt" id="drucken">Fahrkarte drucken</button>
+        <p class="meldung" role="alert" hidden></p>
+        <div id="zuletzt"></div>
+        <p class="klein">Fahrplan und Echtzeit: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous und Quellen</a>, <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>. Ohne Gewähr.</p>
+      </form>
+      <div id="ausgabe" hidden><div id="schacht"></div></div>
+      <div id="taten" hidden></div>
+      <span id="schlitz"></span>
+    </div>
   </section>
-
-  <footer>Prototyp, kein Fahrkartenverkauf. Fahrplan und Echtzeit: <a href="https://transitous.org/sources/">Transitous und Quellen</a>, <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>. Alle Zeiten ohne Gewähr. Deine Sammlung bleibt auf diesem Gerät.</footer>
+  <section id="karte" class="seite" aria-label="Karte" hidden><p class="leer">Noch kein Zug. Such dir unter „Fahren“ eine Strecke.</p></section>
+  <section id="sammlung" class="seite" aria-label="Sammlung" hidden>
+    <h1>Sammlung</h1><p id="summe"></p>
+    <div class="wahl" id="sicht" role="group" aria-label="Ansicht"><button type="button" value="strecken" aria-pressed="true">Strecken</button><button type="button" value="fahrten" aria-pressed="false">Alle Fahrten</button></div>
+    <ul id="abschnitte"></ul><p class="klein" id="tipp"></p>
+  </section>
+  <nav id="reiter">
+    <button type="button" value="fahren" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.500"/><circle cx="18" cy="6" r="2.500"/><path d="M8.500 18H15a3 3 0 000-6H9a3 3 0 010-6h6.500"/></svg>Fahren</button>
+    <button type="button" value="karte"><svg viewBox="0 0 24 24"><path d="M9 5L3.500 7.500v12L9 17l6 2.500 5.500-2.500V5L15 7.500zM9 5v12M15 7.500v12"/></svg>Karte</button>
+    <button type="button" value="sammlung"><svg viewBox="0 0 24 24"><rect x="3.500" y="9" width="17" height="11" rx="2.500"/><path d="M6 6h12M8 3.500h8"/></svg>Sammlung</button>
+  </nav>
 </div>
+
+<dialog id="ortwahl"><header><button type="button" class="zu">Abbrechen</button><b></b><span></span></header><input type="search" autocomplete="off" placeholder="Bahnhof, Haltestelle, Adresse" aria-label="Suche"><ul></ul><p class="meldung" role="status" hidden></p></dialog>
+<dialog id="zeitwahl"><header><span></span><b>Wann und womit?</b><button type="button" class="zu">Fertig</button></header>
+  <div class="wahl" id="zeitart" role="group" aria-label="Zeit"><button type="button" value="jetzt" aria-pressed="true">Jetzt</button><button type="button" value="ab" aria-pressed="false">Abfahrt</button><button type="button" value="an" aria-pressed="false">Ankunft</button></div>
+  <label class="blatt zeile" id="zeitfeld" hidden><span>Zeit</span><input type="datetime-local" id="zeit"></label>
+  <label class="blatt zeile"><span>Nur Nahverkehr<small>Alles, was mit dem Deutschlandticket fährt</small></span><input type="checkbox" id="nurnah"></label></dialog>
+<dialog id="hilfe"><header><span></span><b>Live-Hilfe</b><button type="button" class="zu">Fertig</button></header></dialog>
+<dialog id="alte"><header><button type="button" class="weg">Löschen</button><b></b><button type="button" class="zu">Fertig</button></header><div></div><button type="button" class="haupt">Nochmal drucken</button></dialog>
 <script type="module" src="start.js"></script>
 </body>
 </html>

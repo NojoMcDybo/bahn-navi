@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Bahn-Navi: Testpult</title>
+<script>if (innerWidth < 700) location.replace('start.html');</script>
+<style>
+*{box-sizing:border-box;margin:0}body{min-height:100vh;background:#dcdce1;color:#000;font:15px/1.35 system-ui,sans-serif;display:flex;gap:48px;justify-content:center;align-items:flex-start;padding:28px;font-variant-numeric:tabular-nums}
+#hoehe{flex:none}#tel{position:relative;transform-origin:0 0;border-radius:55px;box-shadow:0 0 0 9px #0b0b0c,0 0 0 11px #55555a,0 30px 60px #0003;overflow:hidden;background:#0b0b0c}#tel.eckig{border-radius:8px}
+iframe{border:0;width:100%;height:100%;display:block}#insel{position:absolute;left:50%;top:11px;width:126px;height:37px;margin-left:-63px;border-radius:19px;background:#000;pointer-events:none}#balken{position:absolute;left:50%;bottom:8px;width:139px;height:5px;margin-left:-70px;border-radius:3px;background:#8e8e93;pointer-events:none}.eckig #insel,.eckig #balken{display:none}
+aside{width:300px}h1{font-size:22px;margin-bottom:16px}fieldset{border:0;padding:0;margin-bottom:16px}legend{font-weight:600;margin-bottom:6px;padding:0}.r{display:flex;gap:4px;background:#0000000f;border-radius:14px;padding:3px}.r label{flex:1;text-align:center;border-radius:11px;cursor:pointer;min-height:44px;display:grid;place-items:center}.r label:has(:checked){background:#fff;box-shadow:0 1px 5px #0002;font-weight:600}.r label:has(:focus-visible){outline:3px solid #0a6fe0}.r input{position:absolute;opacity:0;pointer-events:none}
+#knopf{min-height:44px;width:100%;border:0;border-radius:22px;background:#000;color:#fff;font:600 15px system-ui;cursor:pointer;margin-bottom:20px}ol{list-style:none;padding:0;background:#fff;border-radius:18px;overflow:hidden}li{display:flex;justify-content:space-between;gap:12px;padding:9px 14px}li+li{border-top:1px solid #e5e5ea}li.f{color:#b00012}p{color:#48484c;font-size:13px;margin-top:10px}
+</style></head><body>
+<div id="hoehe"><div id="tel"><iframe id="app" src="start.html" title="App" allow="geolocation"></iframe><span id="insel"></span><span id="balken"></span></div></div>
+<aside><h1>Testpult</h1>
+<fieldset><legend>Gerät</legend><div class="r" id="geraet"></div></fieldset>
+<fieldset><legend>Aussehen</legend><div class="r" id="licht"></div></fieldset>
+<fieldset><legend>Animationen</legend><div class="r" id="tempo"></div></fieldset>
+<button id="knopf" type="button">Neu starten</button>
+<b>Engine</b><ol id="log" aria-live="polite" style="margin-top:6px"></ol><p>Dauer der letzten Abfragen. „Rechenkern“ ist derselbe Code wie in der iPhone-App.</p></aside>
+<script type="module">
+const $=(id)=>document.getElementById(id),W={geraet:[['se','SE',375,667,20,0],['pro','iPhone 16',393,852,59,34],['max','Pro Max',440,956,62,34]],licht:[['tag','Hell'],['nacht','Dunkel'],['','System']],tempo:[['1','Normal'],['3','Langsam'],['8','Zeitlupe']]},an={geraet:'pro',licht:'tag',tempo:'1'};
+for(const [k,x] of Object.entries(W)){$(k).innerHTML=x.map(([v,t])=>`<label><input type="radio" name="${k}" value="${v}"${an[k]===v?' checked':''}>${t}</label>`).join('');$(k).onchange=(e)=>{an[k]=e.target.value;if(k==='licht')laden();stellen()}}
+const f=$('app');function stellen(){const [, ,w,h,o,u]=W.geraet.find((x)=>x[0]===an.geraet),m=Math.min(1,(innerHeight-56)/h),t=$('tel');t.style.cssText=`width:${w}px;height:${h}px;transform:scale(${m})`;$('hoehe').style.cssText=`width:${w*m}px;height:${h*m}px`;t.classList.toggle('eckig',an.geraet==='se');
+const r=f.contentDocument?.documentElement;if(!r)return;r.style.setProperty('--rahmen-oben',o+'px');r.style.setProperty('--rahmen-unten',u+'px');r.style.setProperty('--z',an.tempo);r.messen?.()}
+const laden=()=>{f.src='start.html'+(an.licht?`?licht=${an.licht}`:'')};$('knopf').onclick=laden;f.onload=stellen;addEventListener('resize',stellen);laden();stellen();
+addEventListener('message',(e)=>{if(e.source!==f.contentWindow||!e.data?.pult)return;const {name,ms,fehler}=e.data.pult,li=document.createElement('li');li.className=fehler?'f':'';li.append(Object.assign(document.createElement('span'),{textContent:fehler?`${name}: ${fehler}`:name}),Object.assign(document.createElement('span'),{textContent:ms>=1000?`${(ms/1000).toFixed(1).replace('.',',')} s`:`${String(ms).replace('.',',')} ms`}));$('log').prepend(li);while($('log').children.length>7)$('log').lastChild.remove()});
+</script></body></html>

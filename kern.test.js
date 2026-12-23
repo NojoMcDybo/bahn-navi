@@ -114,7 +114,7 @@ test('Sonnenhöhe: Mittag im Sommer und Winter, Sonnenuntergang', () => {
 });
 
 test('Ortsname ohne Bahnhofszusatz', () => {
-  assert.deepEqual(['Hamm (Westf), Hauptbahnhof', 'S+U Berlin Hauptbahnhof', 'Köln Hbf', 'Bielefeld, Brackwede Bahnhof', 'Bad Oeynhausen'].map(ortsname), ['Hamm (Westf)', 'Berlin', 'Köln', 'Bielefeld, Brackwede', 'Bad Oeynhausen']);
+  assert.deepEqual(['Hamm (Westf), Hauptbahnhof', 'S+U Berlin Hauptbahnhof', 'Köln Hbf', 'Hbf, Münster (Westf)', 'Bielefeld, Brackwede Bahnhof', 'Bad Oeynhausen'].map(ortsname), ['Hamm (Westf)', 'Berlin', 'Köln', 'Münster (Westf)', 'Bielefeld, Brackwede', 'Bad Oeynhausen']);
 });
 test('Umsteigeschild warnt bei knappem oder verpasstem Anschluss', () => {
   assert.deepEqual([-1, 0, 3, 4].map(umsteigeText), ['Anschluss verpasst', 'Knapper Umstieg', 'Knapper Umstieg', 'Hier umsteigen']);

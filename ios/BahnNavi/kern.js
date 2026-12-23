@@ -21,7 +21,7 @@ const zugName = (leg) => leg.displayName || leg.routeShortName || leg.tripShortN
 
 const kurz = (name) => name.replace(/ \(\d+\)$/, ''); // "RE7 (17432)" -> "RE7"
 
-const ortsname = (name) => name.replace(/,? *(Hauptbahnhof|Hbf|Bahnhof|Bhf)\b/g, '').replace(/^S(\+U)? /, '').trim(); // "Hamm (Westf), Hauptbahnhof" -> "Hamm (Westf)"
+const ortsname = (name) => name.replace(/,? *(Hauptbahnhof|Hbf|Bahnhof|Bhf)\b/g, '').replace(/^S(\+U)? /, '').replace(/^[, ]+/, '').trim(); // "Hamm (Westf), Hauptbahnhof" -> "Hamm (Westf)"
 
 /** Der Server liefert zwischendurch reine Fahrplanzeiten. Hatte der Zug schon Echtzeit, wäre jeder Tipp daraus falsch. */
 const echtzeitVerloren = (leg, warLive) => !!warLive && !leg.realTime;
@@ -520,7 +520,9 @@ const { EBENEN, zugZeichnen } = zeichnung;
 const startHalt = (it, von) => { const h = it.legs.find((l) => l.tripId)?.from; return von.hier && h ? { name: h.name, lat: h.lat, lon: h.lon, id: h.stopId ?? `${h.lat},${h.lon}` } : von; };
 function verbindungen(antwort, von, nach, jetzt) {
   const karten = (antwort.itineraries ?? []).map((it) => karteAus(it, startHalt(it, von), nach)).filter(Boolean).map((k) => ({ ...k, stand: jetzt })).sort((a, b) => a.ab - b.ab || a.an - b.an).slice(0, 4);
-  return { karten, weiter: antwort.nextPageCursor || null, zuFuss: !karten.length && !!antwort.direct?.length };
+  // Gedruckt wird die früheste Ankunft, bei Gleichstand die spätere Abfahrt
+  const beste = karten.reduce((b, k, i) => (k.an < karten[b].an || (k.an === karten[b].an && k.ab > karten[b].ab) ? i : b), 0);
+  return { karten, beste, weiter: antwort.nextPageCursor || null, zuFuss: !karten.length && !!antwort.direct?.length };
 }
 function treffer(orte) {
   const gesehen = new Set();

@@ -18,7 +18,7 @@ export const zugName = (leg) => leg.displayName || leg.routeShortName || leg.tri
 
 export const kurz = (name) => name.replace(/ \(\d+\)$/, ''); // "RE7 (17432)" -> "RE7"
 
-export const ortsname = (name) => name.replace(/,? *(Hauptbahnhof|Hbf|Bahnhof|Bhf)\b/g, '').replace(/^S(\+U)? /, '').trim(); // "Hamm (Westf), Hauptbahnhof" -> "Hamm (Westf)"
+export const ortsname = (name) => name.replace(/,? *(Hauptbahnhof|Hbf|Bahnhof|Bhf)\b/g, '').replace(/^S(\+U)? /, '').replace(/^[, ]+/, '').trim(); // "Hamm (Westf), Hauptbahnhof" -> "Hamm (Westf)"
 
 /** Der Server liefert zwischendurch reine Fahrplanzeiten. Hatte der Zug schon Echtzeit, wäre jeder Tipp daraus falsch. */
 export const echtzeitVerloren = (leg, warLive) => !!warLive && !leg.realTime;
