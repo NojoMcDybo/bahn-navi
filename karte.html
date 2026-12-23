@@ -11,22 +11,33 @@
 <style>
   html, body { height: 100%; overflow: hidden; } #bild { position: absolute; inset: 0; background: var(--grund); }
   #kopf { position: absolute; z-index: 2; left: 16px; right: 16px; top: calc(var(--oben) + 8px); max-width: 420px; display: grid; gap: 8px; pointer-events: none; } #kopf > * { pointer-events: auto; }
-  #lage { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 20px; min-height: 56px; } #lage b { font-size: 20px; font-weight: 600; } #lage small { font-size: 13px; color: #b9b9be; text-align: right; }
+  #lage { position: relative; display: flex; align-items: center; gap: 12px; padding: 4px 6px 4px 20px; min-height: 56px; overflow: hidden; } #lage b { font-size: 20px; font-weight: 600; } #lage small { margin-left: auto; padding-right: 14px; font-size: 13px; color: #b9b9be; text-align: right; pointer-events: none; z-index: 1; }
+  #satz { display: flex; align-items: center; gap: 3px; white-space: nowrap; } #satz i { width: 2px; height: 24px; border-radius: 1px; background: #ff453a; opacity: 0; } #lage:is(:focus-within, .sucht) #satz { visibility: hidden; }
+  #such { position: absolute; inset: 0; width: 100%; padding: 0 150px 0 20px; border: 0; border-radius: 26px; background: none; color: #fff; font-size: 20px; font-weight: 600; caret-color: #ff453a; cursor: text; } #such::placeholder { color: #98989f; opacity: 1; } #such:not(:focus)::placeholder { color: transparent; } #such:focus-visible { outline: 2px solid #8e8e93; outline-offset: -4px; }
+  #leeren { position: relative; z-index: 1; width: 44px; height: 44px; margin-left: -12px; } #weit { min-height: 50px; padding: 0 20px; border-radius: 25px; font-weight: 600; text-align: center; animation: hoch .3s var(--weich); }
+  #ansage { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* Hinweis, dass man hier schreiben kann. Nach der ersten Suche ist Schluss damit. */
+  .strich #satz i { animation: strich 1.06s 1.2s 4; } @keyframes strich { 0%, 55% { opacity: 1; } 65%, 95% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .strich #satz i { animation: none; opacity: 1; } #weit { animation: none; } }
   #filter { border-radius: 24px; padding: 3px; } #filter { grid-auto-columns: auto; } #filter button { min-height: 44px; border-radius: 21px; padding: 0 10px; white-space: nowrap; } #filter i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; background: #d70015; margin-right: 6px; vertical-align: middle; } #filter [value=nah] i { background: currentColor; } #filter [aria-pressed=true] { background: var(--chip); color: var(--chiptext); }
-  #unten { position: absolute; z-index: 2; left: 16px; right: 16px; bottom: calc(var(--unten) + var(--fuss, 0px) + 40px); max-width: 420px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: end; pointer-events: none; } #unten > * { pointer-events: auto; }
+  #unten { position: absolute; z-index: 2; left: 16px; right: 16px; bottom: calc(var(--unten) + var(--fuss, 0px) + 28px); max-width: 420px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; justify-items: end; pointer-events: none; } #unten > * { pointer-events: auto; }
   #springen { display: grid; gap: 8px; } #springen button { width: 48px; height: 48px; }
   #zug { width: 100%; padding: 14px 16px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; animation: hoch .45s var(--weich); } @keyframes hoch { from { translate: 0 60px; opacity: 0; } }
   #zug > * { min-width: 0; } #zug > div:first-child { display: flex; align-items: center; gap: 12px; } #seite { flex: 1; min-width: 0; height: 34px; overflow: hidden; display: flex; justify-content: flex-end; border-bottom: 2px solid var(--strich); } #seite .zugbild { height: 32px; width: auto; stroke: none; align-self: end; }
   #zug h1 { font-size: 20px; line-height: 25px; font-weight: 600; } #zug p { margin-top: 2px; } #zug p.klein { font-size: 13px; } #zug em { font-style: normal; color: var(--rottext); } #zug .haupt { min-height: 50px; } #mein { color: var(--rottext); font-size: 13px; font-weight: 600; }
-  #quellen { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(var(--unten) + var(--fuss, 0px) + 4px); text-align: center; font-size: 11px; color: var(--text); } #quellen span { display: inline-block; background: color-mix(in srgb, var(--grund) 80%, transparent); border-radius: 8px; padding: 1px 8px; }
   @media (max-height: 500px) { #kopf, #unten { max-width: 340px; } #unten { left: auto; } }
 </style>
 </head>
 <body>
 <div id="bild" role="application" aria-label="Karte mit allen Zügen, die gerade fahren"></div>
 <div id="kopf">
-  <div class="tafel" id="lage" role="status"><b>Suche Züge …</b><small></small></div>
+  <form class="tafel" id="lage" role="search">
+    <span id="satz" aria-hidden="true"><b>Lade Züge …</b><i></i></span>
+    <input id="such" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="60" placeholder="RE3 oder ICE 26" aria-label="Züge suchen, zum Beispiel RE3 oder ICE 26">
+    <small aria-hidden="true"></small><button type="button" class="rund" id="leeren" aria-label="Suche beenden" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </form><p id="ansage" role="status"></p>
   <div class="wahl glas" id="filter" role="group" aria-label="Welche Züge"><button type="button" value="" aria-pressed="true">Alle</button><button type="button" value="fern" aria-pressed="false"><i></i>Schnellzüge</button><button type="button" value="nah" aria-pressed="false"><i></i>Deutschlandticket</button></div>
+  <button type="button" class="glas" id="weit" hidden>In ganz Deutschland suchen</button>
 </div>
 <div id="unten">
   <div id="springen">
@@ -39,7 +50,8 @@
     <button type="button" class="haupt" id="dreid">In 3D ansehen</button>
   </section>
 </div>
-<div id="quellen"><span>Karte © GeoBasis-DE / <a href="https://www.bkg.bund.de">BKG</a> 2026 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> (Daten verändert) · Fahrten <a href="https://transitous.org/sources/">Transitous</a>, <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></span></div>
+<button type="button" id="quellen" popovertarget="quelle">© GeoBasis-DE / BKG, OpenStreetMap</button>
+<div id="quelle" class="glas" popover>Karte © GeoBasis-DE / <a href="https://www.bkg.bund.de">BKG</a> 2026, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, Daten verändert.<br>Fahrten und Strecken: <a href="https://transitous.org/sources/">Transitous</a>, <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>.<br>Orte berechnet, ohne Gewähr.</div>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
 <script type="module" src="karte.js"></script>
 </body>

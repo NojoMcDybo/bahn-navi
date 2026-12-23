@@ -29,7 +29,6 @@
   details[open] summary { position: relative; } details[open] summary::after { content: "Fertig"; } details[open] summary span { display: none; }
   .umbruch:has(details[open]) #ganz { display: none; }
   fieldset { border: 0; margin: 10px 0 0; padding: 0; min-width: 0; } legend { font-size: 13px; color: var(--leise); padding: 0 8px; margin-bottom: 4px; } details p { margin-top: 10px; padding: 0 8px; }
-  #quellen { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(var(--unten) + var(--fuss, 0px) + 4px); text-align: center; font-size: 11px; } #quellen span { display: inline-block; background: color-mix(in srgb, var(--blatt) 80%, transparent); border-radius: 8px; padding: 1px 8px; }
   @media (max-height: 500px) { /* Querformat: flach an den unteren Rand, damit Zug und Strecke frei bleiben */
     #info { width: 340px; left: calc(16px + env(safe-area-inset-left)); }
     #steuer { width: calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right)); bottom: calc(var(--unten) + var(--fuss, 0px) + 24px); max-height: calc(100dvh - 56px); }
@@ -77,7 +76,8 @@
   </details>
   </div>
 </section>
-<div id="quellen"><span>Karte © GeoBasis-DE / <a href="https://www.bkg.bund.de">BKG</a> 2026 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> (Daten verändert) · Fahrten <a href="https://transitous.org/sources/">Transitous</a>, <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a></span></div>
+<button type="button" id="quellen" popovertarget="quelle">© GeoBasis-DE / BKG, OpenStreetMap</button>
+<div id="quelle" class="glas" popover>Karte © GeoBasis-DE / <a href="https://www.bkg.bund.de">BKG</a> 2026, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, Daten verändert.<br>Fahrten und Strecken: <a href="https://transitous.org/sources/">Transitous</a>, <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>.<br>Orte berechnet, ohne Gewähr.</div>
 <script type="module" src="welt.js"></script>
 </body>
 </html>

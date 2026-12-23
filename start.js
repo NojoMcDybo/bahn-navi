@@ -145,31 +145,29 @@ function tatenZeigen(k) {
   $('taten').hidden = $('rad').hidden = false; $('schacht').style.paddingBottom = `${$('taten').offsetHeight + 8}px`;
 }
 
-// ---------- Rad mit den Abfahrten: Was in der Mitte stehen bleibt, wird gedruckt ----------
-const STUFE = 56; let laedtMehr = false;
+// ---------- Rad mit den Abfahrten: eine echte Drehscheibe über dem Papierrand. Gedruckt wird erst, wenn man auf einer Zeit verweilt ----------
+const STUFE = 56, WINKEL = 28, VERWEILEN = 650; let laedtMehr = false, radVor = -1;
+const radScheibe = el('div', { className: 'dreh' }), radStufen = el('div', { className: 'stufen' }); $('rad').append(el('div', { className: 'scheibe' }, el('i', { className: 'fenster' }), radScheibe), radStufen); // gescrollt werden unsichtbare Stufen, die Scheibe bleibt stehen und dreht sich nur
 const radStelle = () => Math.min(s.karten.length - 1, Math.max(0, Math.round($('rad').scrollTop / STUFE)));
-function radFuellen() { // hängt neue Abfahrten unten an, was schon da ist, bleibt stehen
-  const rad = $('rad'), da = [...rad.querySelectorAll('button')]; if (da.some((b, i) => b.value !== s.karten[i]?.id)) rad.replaceChildren();
-  rad.append(...s.karten.slice(rad.querySelectorAll('button').length).map((x) => el('button', { type: 'button', value: x.id, ariaLabel: `Abfahrt ${uhr(x.ab)}${x.spaetAb > 0 ? `, ${x.spaetAb} Minuten verspätet` : ''}, ${dauer(minuten(x.an, x.ab))}, ${x.umstiege} Umstiege`, onclick: () => { radHin(s.karten.indexOf(x), true); if (x.id !== s.karte?.id) drucken(x); } }, el('b', {}, uhr(x.ab), x.spaetAb > 0 ? el('em', { textContent: `+${x.spaetAb}` }) : null), el('small', { textContent: dauer(minuten(x.an, x.ab)) }))));
-  radFormen();
-}
 const radHin = (i, weich) => $('rad').scrollTo({ top: i * STUFE, behavior: weich && !RUHIG.matches ? 'smooth' : 'instant' });
+function radFuellen() { // hängt neue Abfahrten hinten an, was schon da ist, bleibt stehen
+  const da = [...radScheibe.children]; if (da.some((b, i) => b.value !== s.karten[i]?.id)) radScheibe.replaceChildren();
+  radScheibe.append(...s.karten.slice(radScheibe.children.length).map((x, n) => { const i = radScheibe.children.length + n, b = el('button', { type: 'button', value: x.id, ariaLabel: `Abfahrt ${uhr(x.ab)}${x.spaetAb > 0 ? `, ${x.spaetAb} Minuten verspätet` : ''}, ${dauer(minuten(x.an, x.ab))}, ${x.umstiege} Umstiege`, onclick: () => (radStelle() === i ? radRuht() : radHin(i, true)), onfocus: () => { if (b.matches(':focus-visible')) radHin(i, true); } }, el('b', {}, uhr(x.ab), x.spaetAb > 0 ? el('em', { textContent: `+${x.spaetAb}` }) : null), el('small', { textContent: dauer(minuten(x.an, x.ab)) })); b.style.rotate = `${-i * WINKEL}deg`; return b; }));
+  radStufen.replaceChildren(...s.karten.map(() => el('i'))); radFormen();
+}
 function radStellen(k) { const i = s.karten.indexOf(k); if (i >= 0 && radStelle() !== i) radHin(i, false); radFormen(); }
-let radVor = -1;
-function radFormen() { // wie ein Zählrad: nach oben und unten kippen die Zeiten weg
-  const y = $('rad').scrollTop / STUFE, mitte = radStelle();
-  $('rad').querySelectorAll('button').forEach((b, i) => { const d = Math.max(-3, Math.min(3, i - y)); b.style.transform = RUHIG.matches ? '' : `perspective(300px) rotateX(${-d * 24}deg) scale(${1 - Math.abs(d) * 0.06})`; b.style.opacity = 1 - Math.max(0, Math.abs(d) - 0.5) * 0.3; b.setAttribute('aria-pressed', String(i === mitte)); });
+function radFormen() {
+  const y = $('rad').scrollTop / STUFE, mitte = radStelle(); radScheibe.style.rotate = `${y * WINKEL}deg`;
+  [...radScheibe.children].forEach((b, i) => { b.setAttribute('aria-pressed', String(i === mitte)); b.style.visibility = Math.abs(i - y) > 5 ? 'hidden' : ''; }); // nach einer Umdrehung lägen sonst zwei Zeiten übereinander
   if (mitte !== radVor) { radVor = mitte; navigator.vibrate?.(4); }
 }
-function radRuht() { const i = radStelle(), k = s.karten[i]; if (!s.karte || !k) return; if (k.id !== s.karte.id) drucken(k); }
-{
-  let uhrwerk; const rad = $('rad'); rad.addEventListener('scroll', () => { radFormen(); if (!('onscrollend' in window)) { clearTimeout(uhrwerk); uhrwerk = setTimeout(radRuht, 140); } }, { passive: true }); rad.addEventListener('scrollend', radRuht);
-}
-/** Am unteren Ende kommen die nächsten Abfahrten von selbst dazu. */
+function radRuht() { const k = s.karten[radStelle()]; if (s.karte && k && k.id !== s.karte.id) drucken(k); }
+{ let uhrwerk; $('rad').addEventListener('scroll', () => { radFormen(); clearTimeout(uhrwerk); uhrwerk = setTimeout(radRuht, VERWEILEN); if (s.karte && radStelle() >= s.karten.length - 2) spaeter(); }, { passive: true }); }
+/** Am Ende kommen die nächsten Abfahrten von selbst dazu. */
 async function spaeter() {
-  if (laedtMehr || !s.weiter) return; laedtMehr = true; const liste = s.karten, warte2 = el('span', { className: 'dreher' }); $('rad').append(warte2);
-  try { const v = verbindungen(await abfragen(s.weiter), s.von, s.nach, Date.now()); if (s.karten === liste) { liste.push(...v.karten.filter((x) => !liste.some((y) => y.id === x.id))); s.weiter = v.weiter; } } catch (e) { if (s.karten === liste) melde(grund(e)); }
-  warte2.remove(); laedtMehr = false; if (s.karten === liste) radFuellen();
+  if (laedtMehr || !s.weiter) return; laedtMehr = true; const liste = s.karten; let pause = 0;
+  try { const v = verbindungen(await abfragen(s.weiter), s.von, s.nach, Date.now()); if (s.karten === liste) { liste.push(...v.karten.filter((x) => !liste.some((y) => y.id === x.id))); s.weiter = v.weiter; radFuellen(); } } catch (e) { pause = 5000; if (s.karten === liste) melde(grund(e)); }
+  setTimeout(() => { laedtMehr = false; }, pause); // nach einem Fehler nicht bei jedem Dreh neu fragen
 }
 async function schliessen() {
   lauf++; s.karte = null; $('taten').hidden = $('rad').hidden = true; app.classList.remove('druckt'); const alt = $('schacht').firstChild; $('drucken').disabled = false; $('drucken').textContent = 'Fahrplan drucken';

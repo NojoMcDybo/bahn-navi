@@ -23,3 +23,7 @@ test('nur passende Linien, am Kasten abgeschnitten', () => {
   const w = wegeAus(a, ['TRAM'], { west: 6, ost: 8, sued: 50, nord: 52 }); assert.equal(w.length, 1); assert.equal(w[0].length, 2);
   assert.deepEqual(wegeAus([{ mode: 'TRAM', polyline: packen(L([51, 7], [51.5, 7.5]), 5) }], ['TRAM'], { west: 6, ost: 8, sued: 50, nord: 52 }), [], 'Luftlinien fliegen raus');
 });
+test('das ausgelieferte Netz lädt und liegt in Deutschland', async () => {
+  const { default: r } = await import('./routen.js'); assert.ok(r.fern.length > 300 && r.nah.length > 5000);
+  for (const x of [...r.fern, ...r.nah]) { const p = polylinie(x, r.stellen); assert.ok(p.length > 1 && p.every((q) => q.lat > 47 && q.lat < 55.3 && q.lon > 5.5 && q.lon < 15.4)); }
+});

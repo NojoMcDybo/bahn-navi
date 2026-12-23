@@ -12,14 +12,17 @@ aside{width:300px}h1{font-size:22px;margin-bottom:16px}fieldset{border:0;padding
 <aside><h1>Testpult</h1>
 <fieldset><legend>Gerät</legend><div class="r" id="geraet"></div></fieldset>
 <fieldset><legend>Aussehen</legend><div class="r" id="licht"></div></fieldset>
+<p id="sonne" style="margin:-8px 0 16px"></p>
 <fieldset><legend>Animationen</legend><div class="r" id="tempo"></div></fieldset>
 <button id="knopf" type="button">Neu starten</button>
 <b>Engine</b><ol id="log" aria-live="polite" style="margin-top:6px"></ol><p>Dauer der letzten Abfragen. „Rechenkern“ ist derselbe Code wie in der iPhone-App.</p></aside>
 <script type="module">
-const $=(id)=>document.getElementById(id),W={geraet:[['se','SE',375,667,20,0],['pro','iPhone 16',393,852,59,34],['max','Pro Max',440,956,62,34]],licht:[['tag','Hell'],['nacht','Dunkel'],['','System']],tempo:[['1','Normal'],['3','Langsam'],['8','Zeitlupe']]},an={geraet:'pro',licht:'tag',tempo:'1'};
+import {istNacht,uhr,merken} from './teile.js';
+const $=(id)=>document.getElementById(id),W={geraet:[['se','SE',375,667,20,0],['pro','iPhone 16',393,852,59,34],['max','Pro Max',440,956,62,34]],licht:[['tag','Hell'],['nacht','Dunkel'],['','Sonne']],tempo:[['1','Normal'],['3','Langsam'],['8','Zeitlupe']]},an={geraet:'pro',licht:'',tempo:'1'};
 for(const [k,x] of Object.entries(W)){$(k).innerHTML=x.map(([v,t])=>`<label><input type="radio" name="${k}" value="${v}"${an[k]===v?' checked':''}>${t}</label>`).join('');$(k).onchange=(e)=>{an[k]=e.target.value;if(k==='licht')laden();stellen()}}
 const f=$('app');function stellen(){const [, ,w,h,o,u]=W.geraet.find((x)=>x[0]===an.geraet),m=Math.min(1,(innerHeight-56)/h),t=$('tel');t.style.cssText=`width:${w}px;height:${h}px;transform:scale(${m})`;$('hoehe').style.cssText=`width:${w*m}px;height:${h*m}px`;t.classList.toggle('eckig',an.geraet==='se');
 const r=f.contentDocument?.documentElement;if(!r)return;r.style.setProperty('--rahmen-oben',o+'px');r.style.setProperty('--rahmen-unten',u+'px');r.style.setProperty('--z',an.tempo);r.messen?.()}
-const laden=()=>{f.src='start.html'+(an.licht?`?licht=${an.licht}`:'')};$('knopf').onclick=laden;f.onload=()=>{f.contentDocument.head.insertAdjacentHTML('beforeend','<style>*{scrollbar-width:none}</style>');stellen()};addEventListener('resize',stellen);laden();stellen();
+const laden=()=>{merken('gesucht',null);f.src='start.html'+(an.licht?`?licht=${an.licht}`:'')};$('knopf').onclick=laden;f.onload=()=>{f.contentDocument.head.insertAdjacentHTML('beforeend','<style>*{scrollbar-width:none}</style>');stellen()};addEventListener('resize',stellen);laden();stellen();
+{const t=Date.now(),n=istNacht(t);let m=1;while(m<1440&&istNacht(t+m*60000)===n)m++;$('sonne').textContent=`Sonne: am Startort gerade ${n?'dunkel':'hell'}, Wechsel um ${uhr(t+m*60000)}.`}
 addEventListener('message',(e)=>{if(e.source!==f.contentWindow||!e.data?.pult)return;const {name,ms,fehler}=e.data.pult,li=document.createElement('li');li.className=fehler?'f':'';li.append(Object.assign(document.createElement('span'),{textContent:fehler?`${name}: ${fehler}`:name}),Object.assign(document.createElement('span'),{textContent:ms>=1000?`${(ms/1000).toFixed(1).replace('.',',')} s`:`${String(ms).replace('.',',')} ms`}));$('log').prepend(li);while($('log').children.length>7)$('log').lastChild.remove()});
 </script></body></html>

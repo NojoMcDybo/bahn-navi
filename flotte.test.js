@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { strecke } from './kern.js';
-import { flotte, teilBei, ortBei, richtung, umriss, nahe } from './flotte.js';
+import { flotte, teilBei, ortBei, richtung, umriss, nahe, schilder, finden } from './flotte.js';
 
 const T = Date.parse('2026-12-23T17:00:00Z'), z = (m) => new Date(T + m * 60000).toISOString();
 const kodiert = (punkte) => { let a = 0, b = 0; const w = (v) => { let x = v < 0 ? -v * 2 - 1 : v * 2, s = ''; while (x >= 32) { s += String.fromCharCode((x % 32) + 32 + 63); x = Math.floor(x / 32); } return s + String.fromCharCode(x + 63); }; return punkte.map(([p, q]) => { const x = Math.round(p * 1e5), y = Math.round(q * 1e5), s = w(x - a) + w(y - b); a = x; b = y; return s; }).join(''); };
@@ -32,4 +32,32 @@ test('Pfeil zeigt in Fahrtrichtung, auch am ersten und letzten Meter', () => {
 });
 test('Züge auf der Grenze einer geteilten Abfrage zählen nur einmal', () => {
   const a = teil('A', 'SUBURBAN', 0, 10, 7, 7.5); assert.equal(flotte([a, { ...a }]).get('A').teile.length, 1);
+});
+const breit = (teile, mehr) => teile.reduce((s, q) => s + q.n.length * 8 + 12, 0) + (mehr ? 20 : 0), zug = (id, n, x, y = 0, k = 'regio') => ({ id, n, k, x, y }), wo = (g) => new Map(g.flatMap((q) => q.alle.map((w) => [w.id, q])));
+const namen = (g) => g.filter((q) => !q.weg).map((q) => q.teile.map((w) => w.n).join('/') + (q.mehr ? `+${q.mehr}` : ''));
+test('nur überlappende Schilder verschmelzen und trennen sich, sobald Platz ist', () => { // RE3 ist 36 breit, RB32 44: ab 40 Abstand passen beide
+  const s = (x, v) => schilder([zug(1, 'RE3', 0), zug(2, 'RB32', x)], breit, v), nah = s(20);
+  assert.deepEqual(namen(nah), ['RE3/RB32']); assert.equal(nah[0].x, 10); assert.deepEqual(namen(s(40)), ['RE3', 'RB32']);
+  assert.deepEqual(namen(s(42, wo(nah))), ['RE3/RB32']); assert.deepEqual(namen(s(45, wo(nah))), ['RE3', 'RB32']);
+  assert.deepEqual(namen(schilder([zug(1, 'S7', 0), zug(2, 'S7', 5), zug(3, 'S5', 5)], breit)), ['S7/S5']);
+  assert.deepEqual(namen(schilder([1, 2, 3, 4, 5].map((i) => zug(i, `S${i}`, i)), breit)), ['S1/S2/S3+2']);
+});
+test('ein ausgewichenes Schild kommt zurück nach oben, sobald dort Platz ist', () => {
+  const s = (x, v) => schilder([zug(1, 'RE3', 0), zug(2, 'RB32', x), zug(3, 'S1', 55)], breit, v), eng = s(20);
+  assert.equal(eng.find((g) => g.unten)?.teile[0].n, 'S1'); assert.ok(!s(300, wo(eng)).some((g) => g.unten));
+});
+test('eine Kette von Zügen wird nicht zu einem einzigen Schild', () => {
+  const g = schilder(Array.from({ length: 12 }, (_, i) => zug(i, `S${i}`, i * 20)), breit); assert.ok(g.length >= 5, String(g.length)); for (const q of g) assert.ok(Math.max(...q.alle.map((z) => Math.abs(z.x - q.x))) < 40);
+});
+test('sichtbare Schilder überlappen nie, bleiben bei ihren Zügen, und kein Zug geht verloren', () => {
+  let v = new Map();
+  for (let r = 0; r < 80; r++) { const zuege = Array.from({ length: 1 + r }, (_, id) => zug(id, `Z${id}`, Math.random() * 500, Math.random() * 500)), g = schilder(zuege, breit, v), da = g.filter((q) => !q.weg); v = wo(g);
+    assert.deepEqual(g.flatMap((q) => q.alle.map((z) => z.id)).sort((x, y) => x - y), zuege.map((z) => z.id)); assert.ok(!g[0].weg); // der wichtigste Zug behält seinen Namen
+    for (const p of da) { for (const z of p.alle) assert.ok(Math.abs(z.x - p.x) < 60 && Math.abs(z.y - p.u) < 80); for (const q of da) if (p !== q) assert.ok(Math.abs(p.x - q.x) >= (p.b + q.b) / 2 || Math.abs(p.u - q.u) >= 20); } }
+});
+test('Suche findet Züge nach Name, Anfang und Nummer', () => {
+  const z = ['RE3', 'RE34', 'ICE 26', 'ICE 278', 'S9', 'Ex6 (IC 554)', '26'].map((name, id) => ({ id, name })), f = (s) => { const m = finden(s, z); return m && [...m].map((i) => z[i].name); };
+  assert.deepEqual(f('re 3'), ['RE3']); assert.deepEqual(f('RE'), ['RE3', 'RE34']); assert.deepEqual(f('ice2'), ['ICE 26', 'ICE 278']); assert.deepEqual(f('26'), ['ICE 26', '26']);
+  assert.deepEqual(f('RE3 / S9'), ['RE3', 'S9']); assert.deepEqual(f('re3 und ice 26'), ['RE3', 'ICE 26']); assert.deepEqual(f('ic 554'), ['Ex6 (IC 554)']);
+  assert.deepEqual(f('RE99'), []); for (const leer of ['', '  ', ' / ,', '()']) assert.equal(f(leer), null);
 });

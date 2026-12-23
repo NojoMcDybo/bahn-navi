@@ -41,3 +41,31 @@ export function umriss(q, t, laenge) {
 export function nahe(q, { west, sued, ost, nord }, rand = 0.15) {
   return Math.max(q.von.lon, q.nach.lon) > west - rand && Math.min(q.von.lon, q.nach.lon) < ost + rand && Math.max(q.von.lat, q.nach.lat) > sued - rand && Math.min(q.von.lat, q.nach.lat) < nord + rand;
 }
+
+/** Namensschilder auf dem Bildschirm: Nur Züge, deren eigene Schilder sich überdecken würden, teilen sich eines. `zuege` nach Wichtigkeit sortiert: [{ id, k, n, x, y }], x/y ist der Zug.
+ *  Verglichen wird immer mit dem wichtigsten Zug der Gruppe, sonst reißen Ketten die Schilder von ihren Zügen weg. Stößt ein fertiges Schild an ein anderes, rückt es unter den Zug, geht auch das nicht, ist es `weg`.
+ *  `breite(teile, mehr)` misst ein Schild, `vorher` (id -> Gruppe) gibt `luft` Punkte Spielraum, sonst flackert es an der Grenze. Zurück kommt je Gruppe die Mitte x und die Oberkante u. */
+export function schilder(zuege, breite, vorher = new Map(), { hoch = 20, ab = 10, luft = 4, namen = 3 } = {}) {
+  const gruppen = [], fest = [], stossen = (ax, ay, ab_, bx, by, bb, r) => Math.abs(ax - bx) < (ab_ + bb) / 2 + r && Math.abs(ay - by) < hoch + r;
+  for (const z of zuege) {
+    const b = breite([z], 0), alt = vorher.get(z.id);
+    const g = gruppen.find(({ alle: [h], b0 }) => stossen(h.x, h.y, b0, z.x, z.y, b, alt && alt === vorher.get(h.id) ? luft : 0));
+    if (g) g.alle.push(z); else gruppen.push({ alle: [z], b0: b });
+  }
+  for (const g of gruppen) {
+    const teile = g.alle.filter((z, i) => g.alle.findIndex((q) => q.k === z.k && q.n === z.n) === i).map(({ k, n }) => ({ k, n })), ys = g.alle.map((z) => z.y), alt = vorher.get(g.alle[0].id);
+    g.teile = teile.slice(0, namen); g.mehr = teile.length - g.teile.length; g.b = breite(g.teile, g.mehr); g.x = g.alle.reduce((s, z) => s + z.x, 0) / g.alle.length;
+    const oben = Math.min(...ys) - ab - hoch, unten = Math.max(...ys) + ab, frei = (u, r) => !fest.some((f) => stossen(f.x, f.u, f.b, g.x, u, g.b, r));
+    const u = frei(oben, alt?.unten || alt?.weg ? luft : 0) ? oben : frei(unten, alt?.weg ? luft : 0) ? unten : undefined; // zurück nach oben erst mit Spielraum
+    g.weg = u === undefined; g.u = u ?? oben; g.unten = g.u === unten;
+    if (!g.weg) fest.push(g);
+  }
+  return gruppen;
+}
+
+/** Welche Züge zu einer Eingabe wie „RE3“, „re 3, S9“ oder „26“ passen, als Menge von ids. `null` ohne Eingabe. Gibt es den Namen genau so, zählt nur er, sonst alles, was so beginnt. */
+export function finden(text, zuege) {
+  const norm = (s) => s.toLowerCase().replace(/[^\p{L}\d]/gu, ''), worte = text.split(/[,/;+]|\sund\s/i).map(norm).filter(Boolean); if (!worte.length) return null;
+  const namen = zuege.map((z) => [z.id, z.name.split(/[()]/).map(norm).filter(Boolean).flatMap((n) => [n, n.replace(/^\p{L}+/u, '')]).filter(Boolean)]); // „ICE 26“ hört auch auf „26“
+  return new Set(worte.flatMap((w) => { const genau = namen.filter(([, n]) => n.includes(w)); return (genau.length ? genau : namen.filter(([, n]) => n.some((x) => x.startsWith(w)))).map(([id]) => id); }));
+}
