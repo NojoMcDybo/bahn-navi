@@ -28,9 +28,10 @@ let M = {};
 function messen() {
   const w = innerWidth, h = innerHeight, oben = parseFloat(getComputedStyle($('sammlung')).paddingTop) - 4 || 0, e = Math.min(w, 560) / 314.4, ruhe = h * 0.344;
   M = { w, h, e, ruhe, hub: Math.max(0, ruhe - (oben + 88 * e)) };
-  for (const [k, v] of Object.entries(M)) wurzel.style.setProperty(`--${k}`, `${v}px`);
+  app.classList.add('sofort'); for (const [k, v] of Object.entries(M)) wurzel.style.setProperty(`--${k}`, `${v}px`);
+  void app.offsetWidth; app.classList.remove('sofort'); // neue Maße gelten sofort, sonst rutscht das Bild beim Öffnen und Drehen herunter
 }
-messen(); addEventListener('resize', messen); wurzel.messen = messen; void app.offsetWidth; app.classList.remove('sofort'); // die ersten Maße gelten sofort, sonst rutscht das Bild beim Öffnen herunter
+messen(); addEventListener('resize', messen); wurzel.messen = messen;
 const leisteFarbe = (n) => { document.querySelector('[name=theme-color]').content = n ? '#141416' : '#ffffff'; };
 leisteFarbe(licht((n) => { leisteFarbe(n); fuellerStellen(); zugMalen(); if (welt?.kopf && !welt.offen) sende({ stellen: kopfbild() }); }));
 
