@@ -24,6 +24,8 @@ Quellen stehen auf der Karte als eine leise Zeile unten, der volle Text einen Ti
 
 **Am Gleis:** Oberleitung in den sachlichen Welten überall, wo die Karte das Gleis als elektrifiziert nennt, Masten alle 60 Meter (nicht die echten Standorte). Signale, Kilometer- und Tempotafeln stehen am echten Ort. Ob ein Signal gerade Rot oder Grün zeigt, ist nicht öffentlich: Wir zeigen Grün vor dem Zug und Rot dahinter, weil das Gleis dort belegt ist. Signale der Gegenrichtung bleiben dunkel. Im Kopfbild drehen sie sich zum Betrachter.
 
+**Route in 3D:** Wer eine Route gewählt hat, sieht in 3D die ganze Route, nicht nur den ersten Zug. Die Kamera fährt mit bis zum Umstieg, gleitet dort zum anderen Bahnsteig, wartet auf den Anschluss und fährt mit ihm weiter, auch mit dem Bus. Die Leiste reicht vom Einstieg bis zum Ziel, der Umstieg ist darauf so lang wie die Wartezeit, ein Tipp auf den Namen springt hin. „Ganze Strecke“ zeigt nur den eigenen Weg, nicht den Rest der Linie.
+
 **Von der Zeichnung zum echten Ort:** aufklappen, nie einblenden. Die gezeichneten Ebenen klappen von vorn nach hinten an der Schiene weg, Häuser, Bäume und Masten klappen am echten Ort von vorn nach hinten hoch, zusammen 1,5 Sekunden. Der Zug bleibt stehen. Beim Zugwechsel und nach dem Vorspulen läuft es rückwärts.
 
 **Zugfarben:** Der Zug trägt seine echte Lackierung, auch im Rot-Weiß-Schwarz der Zeichnung. S-Bahnen nach Netz und Linie (`sbahn.js`), Zeichnung und 3D-Modell teilen sich Farben, Türen und Fenster. Züge mit Stromschiene haben keinen Stromabnehmer und keine Oberleitung.

@@ -59,14 +59,17 @@ function finden(name, mode, { q, betreiber = '' }) {
   const netz = nah.find((n) => n.id === fest) ?? nah[0]; return netz?.linien[linie] ?? netz?.linien['*'] ?? null;
 }
 /** Wie in zugarten.js, für S-Bahnen aus der Tabelle oben. Die Lackierung steckt dann gleich in der Zugart. */
+export const STRASSE = ['BUS', 'COACH']; // auch Ersatzbusse, sie tragen oft den Namen der Bahnlinie
+LACK.bus = { g: '#f1f2f4', d: '#8b9098', t: '#3a4048', b: '#1c2026', s: [[0.08, 0.2, '#8b9098']] };
 export function zugart(name, mode, angaben = {}) {
+  if (STRASSE.includes(mode)) return { typ: 'bus', form: 'bus', name: 'Bus', teile: [['solo', 12]], zuege: 1, laenge: 12, bekannt: false, einteil: 1, lack: 'bus' };
   const treffer = finden(name, mode, angaben); if (!treffer) return artSonst(name, mode, angaben);
   const [typen, lack] = treffer, [, n, typ] = typen.split('/')[0].match(/^(\d?)(.+)$/), t = TYPEN[typ], zuege = Number(n) || 1, alle = Array.from({ length: zuege }, () => t.teile).flat();
   return { typ, form: t.form, name: typen.replace(/^\d/, '').split('/').map((x) => TYPEN[x].name).join(' oder '), teile: alle, zuege, laenge: Math.round(alle.reduce((s, [, l]) => s + l, 0)), bekannt: true, einteil: t.teile.length, lack };
 }
 export const lackierung = (art, betreiber) => art.lack ?? lackSonst(art, betreiber);
 /** Mitte jeder Tür in Metern, gleich in Zeichnung und 3D-Modell. x0 und x1: Wagen ohne Nase. */
-export const tuerlagen = (form, l, x0, x1) => (l < 16 ? [x0 + 1.4] : (/^(sbahn|schiene|ubahn|tram)$/.test(form) ? [0.17, 0.5, 0.83] : [0.27, 0.73]).map((t) => x0 + t * (x1 - x0)));
+export const tuerlagen = (form, l, x0, x1) => (form === 'bus' ? [x0 + 3, x1 - 1] : l < 16 ? [x0 + 1.4] : (/^(sbahn|schiene|ubahn|tram)$/.test(form) ? [0.17, 0.5, 0.83] : [0.27, 0.73]).map((t) => x0 + t * (x1 - x0)));
 
 const z = (x) => Math.round(x * 100) / 100;
 /** Seitenansicht. S-Bahnen bekommen ihre echten Farben, Türen und Felder genau wie das 3D-Modell, alle anderen Züge zeichnet zeichnung.js. */

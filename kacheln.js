@@ -334,15 +334,15 @@ export function schienen(linien, profil) {
   return h;
 }
 
-/** Baut eine Kachel als Gruppe. `route` ist die eigene Strecke in Kachelmetern: Wo die Karte dort kein Gleis kennt, wird eines ergänzt. In Häppchen: jedes yield ist eine Stelle, an der das nächste Bild gezeichnet werden darf. Herausgegebene Streifen des Bodens muss der Aufrufer in die Textur laden. `teile`: Zahl der Streifen. */
-export function* kachelBauen(d, { farben, S, W, z: stufe, saat, haus3d, schienen3d, teppich, laengs, ernst, route, spur, spurrand, teile }, stoffe) {
+/** Baut eine Kachel als Gruppe. `routen` sind die eigenen Strecken in Kachelmetern: Wo die Karte dort kein Gleis kennt, wird eines ergänzt, außer unter einem Bus (`strasse`). In Häppchen: jedes yield ist eine Stelle, an der das nächste Bild gezeichnet werden darf. Herausgegebene Streifen des Bodens muss der Aufrufer in die Textur laden. `teile`: Zahl der Streifen. */
+export function* kachelBauen(d, { farben, S, W, z: stufe, saat, haus3d, schienen3d, teppich, laengs, ernst, routen, spur, spurrand, teile }, stoffe) {
   const gruppe = new THREE.Group(), weit = stufe < 14, L = { ...FARBEN[farben], ...(weit && FARBEN[farben].fern) }, z = wuerfel(saat % 2147483646 + 1);
   if (weit && ernst) haus3d = false; // sachliche Karten bleiben von weitem flach
   if (weit && haus3d && !d.haeuser.length) spielhaeuser(d, S, stufe, z);
   for (const h of d.haeuser) h.f = L.haus[Math.floor(z() * L.haus.length)];
   const extra = [];
-  if (!weit) route.forEach((b, i) => { const a = route[i - 1]; if (a && !anLinie([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [...d.gleise, ...d.tunnel], 14)) extra.push([a, b]); });
-  const gleise = weit ? [] : [...d.gleise, ...extra], frei = weit ? [route] : gleise, einzel = einzeln(gleise, gleisabstand(ernst));
+  if (!weit) for (const l of routen) if (!l.strasse) l.forEach((b, i) => { const a = l[i - 1]; if (a && !anLinie([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [...d.gleise, ...d.tunnel], 14)) extra.push([a, b]); });
+  const gleise = weit ? [] : [...d.gleise, ...extra], frei = weit ? routen : gleise, einzel = einzeln(gleise, gleisabstand(ernst));
   const bild = yield* boden(d, L, S, W, einzel, { weit, bahn: ernst, haeuser: !haus3d && !weit, saum: teppich, ernst, teile }), oben = stoffe.boden(bild);
   yield;
   // Der Teppich hat eine Dicke und genug Streifen, um sich aufzurollen
@@ -350,12 +350,12 @@ export function* kachelBauen(d, { farben, S, W, z: stufe, saat, haus3d, schienen
     : new THREE.Mesh(new THREE.PlaneGeometry(S, S).rotateX(-Math.PI / 2).translate(S / 2, 0, S / 2), oben);
   f.receiveShadow = true; f.frustumCulled = !teppich; if (teppich) { f.castShadow = true; f.customDepthMaterial = stoffe.tiefeBoden; } gruppe.add(f);
   if (haus3d && (d.haeuser.length || d.marken.length)) gruppe.add((yield* haeuser(d, L, frei.filter((l) => !l.strasse), z)).netz(stoffe.haus, stoffe.tiefeHaus));
-  if (haus3d) gruppe.add(...(yield* baeume(d, S, !weit && route.length > 1 ? [...frei, route] : frei, z, weit, L, ernst, stoffe)));
+  if (haus3d) gruppe.add(...(yield* baeume(d, S, weit ? frei : [...frei, ...routen], z, weit, L, ernst, stoffe)));
   yield; if (!ernst && einzel.length) { // Holzbrettchen oder aufgedruckt; der Druck rollt sich mit dem Teppich auf
     const x = schienen3d ? schienen(einzel, PROFIL.schmal).netz(stoffe.schiene) : schwellen(schienen(einzel.map(geteilt), PROFIL.druck), einzel).netz(stoffe.druck);
     x.castShadow = !!schienen3d; x.frustumCulled = !teppich; gruppe.add(x);
   }
-  if (spur && !weit && route.length > 1) { const x = schienen([route], PROFIL.flachband(spur, spurrand)).netz(stoffe.spur); x.castShadow = false; gruppe.add(x); }
+  if (spur && !weit && routen.length) { const x = schienen(routen, PROFIL.flachband(spur, spurrand)).netz(stoffe.spur); x.castShadow = false; gruppe.add(x); }
   if (ernst && !weit) { const x = feinheiten(d, L, S, einzel).netz(stoffe.schiene); x.castShadow = false; gruppe.add(x); gruppe.userData.fein = x; }
   gruppe.userData.weg = () => { bild.dispose(); gruppe.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh) o.geometry.dispose(); }); for (const m of Object.values(stoffe)) m.dispose?.(); oben.dispose(); };
   return gruppe;

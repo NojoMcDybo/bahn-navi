@@ -1,16 +1,17 @@
 // Zugmodelle in echten Metern: Länge in x (vorn ist +x), Höhe ab Schienenoberkante, Breite in z. Eigene, vereinfachte Formen ohne Logos.
 import * as THREE from 'three';
-import { LACK, hoehe, nasen } from './zugarten.js';
+import { LACK, hoehe as hoeheSonst, nasen } from './zugarten.js';
 import { tuerlagen } from './sbahn.js';
 import { mergeGeometries } from './bib/BufferGeometryUtils.js';
 
+const hoehe = (rolle, form) => (form === 'bus' ? 3.05 : hoeheSonst(rolle, form));
 // Halber Querschnitt von der Schürze zum Dach: Breite, Höhe, Lage im Bild
 const RING = [[0.84, 0, 0], [0.97, 0.05, 0.05], [1, 0.18, 0.18], [1, 0.56, 0.54], [0.97, 0.74, 0.7], [0.87, 0.87, 0.81], [0.66, 0.955, 0.89], [0.35, 0.992, 0.95], [0, 1, 1]];
 const v = (h) => { const i = Math.max(1, RING.findIndex((r) => r[1] >= h)), [a, b] = [RING[i - 1], RING[i]]; return a[2] + ((h - a[1]) / (b[1] - a[1])) * (b[2] - a[2]); };
 const DUNKEL = [0.5, 0.02], BUG = 0.2, STUFEN = 14; // BUG: Anteil des Bildes, der einem Kopf gehört
 
 function rumpf(l, form, rolle) {
-  const B = form === 'tram' ? 1.2 : 1.47, U = 0.28, H = hoehe(rolle, form) - U, { vorn, hinten } = nasen(form, rolle), st = [];
+  const B = form === 'tram' || form === 'bus' ? 1.25 : 1.47, U = 0.28, H = hoehe(rolle, form) - U, { vorn, hinten } = nasen(form, rolle), st = [];
   const bug = (n, wo) => Array.from({ length: STUFEN + 1 }, (_, i) => { const t = i / STUFEN; return { x: wo * (l / 2 - n.l * (1 - t) ** n.a), u: wo > 0 ? 1 - BUG * (1 - t) : BUG * (1 - t), b: 1 - n.q * t ** n.r, o: 1 - n.s * t ** n.c, y: 0.35 * t ** 4 }; });
   st.push(...(hinten ? bug(hinten, -1).reverse() : [{ x: -l / 2 + 0.25, u: 0, b: 1, o: 1, y: 0 }]), ...(vorn ? bug(vorn, 1) : [{ x: l / 2 - 0.25, u: 1, b: 1, o: 1, y: 0 }]));
   const ring = [...RING.map(([b, y, w]) => [-b, y, w]), ...RING.slice(0, -1).reverse()], n = ring.length, p = [], uv = [], idx = [];
@@ -30,9 +31,9 @@ const formen = new Map(), bilder = new Map();
 export function wagenForm(l, form, rolle) {
   const k = `${form}/${rolle}/${l}`; if (formen.has(k)) return formen.get(k);
   const H = hoehe(rolle, form), teile = [rumpf(l, form, rolle)], dg = l / 2 - (l < 16 ? 2.2 : 3.8), dach = [0.5, 0.985];
-  for (const x of [-dg, dg]) teile.push(kiste(x, 0.42, 0, 3.1, 0.62, 2.3), ...[-1, 1].map((s) => kiste(x + s * 1.2, 0.36, 0, 0.78, 0.72, 1.7)));
+  if (form === 'bus') for (const x of [-3.2, 3.1]) teile.push(kiste(x, 0.45, 0, 1, 0.9, 2.42)); else for (const x of [-dg, dg]) teile.push(kiste(x, 0.42, 0, 3.1, 0.62, 2.3), ...[-1, 1].map((s) => kiste(x + s * 1.2, 0.36, 0, 0.78, 0.72, 1.7)));
   if (rolle !== 'lok' && rolle !== 'trieb' && !/^ice3|^hgv/.test(form)) for (const x of l > 20 ? [-l / 5, l / 7] : [-l / 6]) teile.push(kiste(x, H + 0.06, 0, l > 20 ? 3.6 : 2.4, 0.32, 1.5, dach));
-  if ((rolle === 'lok' || rolle === 'trieb' || ((rolle === 'kopf' || rolle === 'solo') && form !== 'diesel')) && !/^(ubahn|schiene)$/.test(form)) { // Stromabnehmer
+  if ((rolle === 'lok' || rolle === 'trieb' || ((rolle === 'kopf' || rolle === 'solo') && form !== 'diesel')) && !/^(ubahn|schiene|bus)$/.test(form)) { // Stromabnehmer
     const x = -l * (rolle === 'lok' ? 0.3 : 0.22);
     teile.push(kiste(x, H + 0.14, 0, 1.9, 0.1, 1.3), kiste(x - 0.1, H + 0.42, 0, 1.5, 0.07, 0.12, DUNKEL, -0.42), kiste(x - 0.05, H + 0.92, 0, 1.55, 0.07, 0.12, DUNKEL, 0.5), kiste(x + 0.6, H + 1.28, 0, 0.3, 0.07, 1.75));
   }
@@ -53,7 +54,7 @@ export function wagenBild(l, form, rolle, lack, schluss) {
   if (rolle === 'lok') { quer(ux(x0 + 0.6), ux(x1 - 0.6), 0.5, 0.74, '#5a6068'); for (let m = x0 + 1; m < x1 - 1.2; m += 2.1) quer(ux(m), ux(m + 1.6), 0.53, 0.71, '#3a3f46'); }
   if (rolle === 'trieb') { quer(0, ux(x1), 0.45, 0.7, L.b); for (let m = x0 + 1; m < x1 - 3; m += 2.6) quer(ux(m), ux(m + 1.8), 0.49, 0.66, '#454c55'); quer(ux(x1 - 1.6), ux(x1 - 0.7), 0.12, 0.74, L.t); }
   if (!lok) {
-    const tueren = l < 16 ? [x0 + 1.4] : /^(ice|ic|rj|tgv|hgv|nacht|flix)/.test(form) ? [x0 + 1.5, x1 - 1.5] : tuerlagen(form, l, x0, x1);
+    const tueren = l < 16 && form !== 'bus' ? [x0 + 1.4] : /^(ice|ic|rj|tgv|hgv|nacht|flix)/.test(form) ? [x0 + 1.5, x1 - 1.5] : tuerlagen(form, l, x0, x1);
     const breit = /^(ice|ic|rj|tgv|hgv|nacht|flix)/.test(form) ? 0.95 : 1.5, reihen = doppel ? [[0.2, 0.36], [0.58, 0.76]] : hoehe(rolle, form) > 4.2 ? [[0.38, 0.58]] : [[0.46, 0.7]], band = /^(ice|hc|tgv|hgv|rj)/.test(form) || lack === 'ic2' || L.band, feld = L.feld?.[rolle];
     for (const [a, b] of reihen) {
       if (band) quer(0, vorn ? u1 : 1, a - 0.02, b + 0.02, L.b);

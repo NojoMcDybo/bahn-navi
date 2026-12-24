@@ -44,7 +44,7 @@ document.addEventListener('visibilitychange', pausen); RUHIG.addEventListener('c
 /** Anderer Zug: Der alte fährt nach rechts hinaus, bis auch der letzte Wagen weg ist, der neue kommt von links. */
 async function zugZeigen(z, karte) {
   const gleich = s.zug && s.zug.tripId === z?.tripId; s.zug = z; s.zugKarte = karte; anzeigen(); if (gleich || !z) return;
-  if (welt && !welt.offen) { await zuklappen(); weltWeg(); pausen(); if (s.zug !== z) return; }
+  if (welt && !welt.offen) { await zuklappen(); if (welt && welt.z.tripId !== z.tripId) weltWeg(); pausen(); if (s.zug !== z) return; } // inzwischen kann schon der neue Zug geöffnet sein
   setTimeout(() => { if (s.zug === z) kopfLaden(); }, 1500); // erst wenn der Druck durch ist und der Fahrplan bleibt
   const art = zugart(z.voll, z.mode, { linie: z.linie, q: z.ort, betreiber: z.betreiber }), bild = zugZeichnen(art, lackierung(art, z.betreiber)), alt = zugEl.firstChild;
   if (alt && !RUHIG.matches) { await ende(bewege(zugEl, [{ translate: 0 }, { translate: `${alt.getBoundingClientRect().width + M.w * 0.2}px` }], { duration: 900, easing: 'ease-in' })); if (s.zug !== z) return; }
@@ -57,7 +57,9 @@ function anzeigen() {
   if (s.zugKarte) { const bis = minuten(z.ab, t); unten.append(bis > 90 ? `Abfahrt ${tag(z.ab)}, ${uhr(z.ab)}` : bis > 0 ? `Abfahrt in ${bis} min` : `Ankunft ${uhr(z.an)}`); if (bis > 0 && z.spaetAb > 0) unten.append(', ', el('em', { textContent: `${z.spaetAb} min später` })); else if (bis > 0 && z.live) unten.append(', ', el('i', { textContent: 'pünktlich' })); } else unten.textContent = `Gerade unterwegs, nächster Halt ${z.naechster}`;
   $('anzeige').replaceChildren(el('span', {}, el('b', { textContent: z.name + (z.richtung ? ` nach ${z.richtung}` : '') }), unten), ...(s.zugKarte && z.gleisAb ? [el('span', { className: 'gl' }, el('small', { textContent: 'Gleis' }), el('b', { textContent: z.gleisAb }))] : []), el('span', { className: 'd3', textContent: '3D' }));
 }
-setInterval(anzeigen, 20000);
+setInterval(() => { anzeigen(); umsteigen(); }, 20000);
+/** Ist man ausgestiegen, zeigt das Kopfbild den nächsten Zug der Route. */
+function umsteigen() { const z = s.zugKarte && !welt?.offen && zugDerKarte(s.zugKarte, Date.now()); if (z && z.tripId !== s.zug.tripId) zugZeigen(z, s.zugKarte); }
 /** Erst die eigene Fahrt der nächsten drei Stunden, sonst ein ICE, der gerade wirklich unterwegs ist. */
 async function zugWaehlen() {
   const t = Date.now(); if (s.karte) return;
@@ -231,8 +233,8 @@ const sende = (x) => welt?.rahmen.contentWindow?.postMessage(x, location.origin)
 const farben = () => ({ dunkel: wurzel.classList.contains('nacht') ? 1 : 0, sonne: M.ruhe * 0.4 });
 const kopfbild = () => ({ je: M.e * 10, kopf: M.w * 0.3, y: M.ruhe, hoch: Math.ceil(M.ruhe) + 4, auge: 5, ...farben() }), vollbild = () => ({ je: M.e * 16, kopf: M.w * 0.3, y: M.h / 2, hoch: 0, auge: 5, ...farben() });
 function weltLaden(rahmung, kopf) {
-  const z = s.zug, k = s.zugKarte, f = k?.abschnitte.filter((a) => a.art === 'fahrt') ?? [], i = f.findIndex((a) => a.tripId === z.tripId), um = i < 0 ? null : f[i + 1];
-  const rahmen = el('iframe', { id: 'welt', title: 'Dein Zug in 3D', src: `welt.html?${new URLSearchParams({ trip: z.tripId, bild: '1', ...LICHT, ...rahmung, ...(k && z.ab && { zeit: z.ab }), ...(um && { halt: z.nach, um: um.tripId, von: um.von, nach: um.nach, linie: um.name }) })}` });
+  const z = s.zug, k = s.zugKarte, route = k?.abschnitte.filter((a) => a.art === 'fahrt').map((a) => [a.tripId, a.von, a.nach, a.ab]);
+  const rahmen = el('iframe', { id: 'welt', title: 'Dein Zug in 3D', src: `welt.html?${new URLSearchParams({ trip: z.tripId, bild: '1', ...LICHT, ...rahmung, ...(k && z.ab && { zeit: z.ab }), ...(route && { route: JSON.stringify(route) }) })}` });
   rahmen.inert = kopf; einpassen(rahmen, '0px'); welt = { rahmen, z, kopf, offen: false }; erwarten(welt); $('buehne').before(rahmen); return welt;
 }
 /** Wartet auf die Meldung, dass der 3D-Zug an seinem Platz steht. */
@@ -262,7 +264,7 @@ async function verschmelzen(ich) {
   if (await aufklappen(ich, () => welt === ich && !ich.offen)) { app.classList.add('echt'); pausen(); }
 }
 async function oeffnen() {
-  if (!s.zug || welt?.offen) return;
+  if (!s.zug || welt?.offen) return; if (welt && welt.z.tripId !== s.zug.tripId) weltWeg(); // mitten im Zugwechsel getippt
   const z = s.zug, start = performance.now(), nahtlos = app.classList.contains('echt'), ich = welt ?? weltLaden(vollbild(), false); Object.assign(ich, { offen: true, zu: false }); ich.rahmen.inert = false;
   history.pushState({ welt: 1 }, ''); app.classList.add('gross');
   if (nahtlos) { // derselbe Zug bleibt im Bild, nur die Kamera schwenkt
@@ -287,7 +289,7 @@ async function zurueck() {
   await schwenken(ich);
 }
 /** Die Startseite steht wieder: das Kopfbild läuft mit demselben Rahmen weiter. */
-function daheim(ich) { Object.assign(ich, { offen: false, zu: false, kopf: true }); ich.rahmen.inert = true; erwarten(ich); sende({ seite: kopfbild() }); }
+function daheim(ich) { Object.assign(ich, { offen: false, zu: false, kopf: true }); ich.rahmen.inert = true; erwarten(ich); sende({ seite: kopfbild() }); umsteigen(); }
 const klappen = () => { for (const a of klapper) a.cancel(); klapper = []; };
 /** Sofort umschalten, solange die Zeichnung davor steht. */
 function umschalten(ich) {

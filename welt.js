@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from './bib/RoundedBoxGeometry.js';
 import { zuege, fahrtHolen } from './api.js';
-import { kurz, ortsname as ohneBahnhof, echtzeitVerloren, fahrplan, meterZurZeit, punktBei, strecke, polylinie, zugName, minuten, sonnenhoehe, umsteigeText, verbinden } from './kern.js';
+import { kurz, echtzeitVerloren, fahrplan, meterZurZeit, punktBei, strecke, polylinie, zugName, minuten, sonnenhoehe, verbinden } from './kern.js';
 import { ZEICHEN as SCHRIFT, MAST, STUECK, aufstellort, ding, dingeHolen, einmal, einordnen, gruppen, leitung, querschnitt } from './bahnrand.js';
 import { kachelDaten, kachelBauen, schienen, gleisabstand, Haufen, FARBEN, PROFIL } from './kacheln.js';
 import { PROBE, versatz, einzeln, beruehren } from './gleise.js';
+import { SCHIENE as AUF_SCHIENEN } from './fahrkarte.js';
+import { abschnittBei, aus, ausschnitt, blickMeter, ein, lageText, ortsname, routeLesen, umstiegText } from './route.js';
 import { zugText } from './zugarten.js';
-import { zugart, lackierung } from './sbahn.js';
+import { STRASSE, zugart, lackierung } from './sbahn.js';
 import { wagenForm, wagenBild } from './zuege3d.js';
 
-const ortsname = (n) => ohneBahnhof(n) || n; // shortcut: Stuttgart heißt in den Daten nur „Hauptbahnhof“, beim nächsten Umbau der App in kern.js beheben
-const $ = (id) => document.getElementById(id), P = new URLSearchParams(location.search), tripId = P.get('trip');
+const $ = (id) => document.getElementById(id), P = new URLSearchParams(location.search);
 const uhr = (t, sek) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', ...(sek && { second: '2-digit' }) });
 const klemme = THREE.MathUtils.clamp, weich = THREE.MathUtils.smoothstep;
 
@@ -151,7 +152,7 @@ function gebraucht() {
   const R = radius(), da = new Map(), nimm = (i, j, d) => { const k = `${stufe}/${i}/${j}`; if (!(da.get(k)?.d <= d)) da.set(k, { i, j, d }); };
   const kreis = (p, r) => { for (let i = Math.floor((p[0] - r) / S); i <= (p[0] + r) / S; i++) for (let j = Math.floor((p[1] - r) / S); j <= (p[1] + r) / S; j++) { const d = Math.hypot(Math.max(i * S - p[0], 0, p[0] - (i + 1) * S), Math.max(j * S - p[1], 0, p[1] - (j + 1) * S)); if (d < r) nimm(i, j, Math.hypot((i + 0.5) * S - fokus[0], (j + 0.5) * S - fokus[1])); } };
   if (W.teppich && weit()) { for (const k of korridor) { const [i, j] = k.split('/').map(Number), a = [(i + 0.5) * S - fokus[0], (j + 0.5) * S - fokus[1]]; if (Math.hypot(...a) < R + S) nimm(i, j, Math.hypot(...a)); } } else kreis(fokus, R);
-  if (!weit()) for (const m of W.teppich ? [700, 1400] : [Math.min(500, 60 * tempo)]) kreis(ort(punktBei(ich.str, Math.min(ich.m + m, ich.str.laenge))), W.teppich ? 450 : R); // voraus
+  if (!weit()) for (const m of W.teppich ? [700, 1400] : [Math.min(500, 60 * tempo)]) kreis(ort(punktBei(ich.str, Math.min(ich.mk + m, ich.str.laenge))), W.teppich ? 450 : R); // voraus
   return da;
 }
 /** Bis das Bild zum ersten Mal steht, wartet niemand auf flüssige Bewegung, da darf alles am Stück gebaut werden. */
@@ -177,7 +178,7 @@ function kachelnPflegen(jetzt, dt) {
       const [x, y] = [(offen.i + 0.5) * S - fokus[0], (offen.j + 0.5) * S - fokus[1]], laengs = Math.abs(y) > Math.abs(x), grob = matchMedia('(pointer: coarse)').matches;
       offen.roll.value.set(laengs ? 1 : 0, (laengs ? y : x) < 0 ? -1 : 1, 0, S); // vom Zug weg ausrollen
       if (RUHIG.matches || BILD?.still || [...kacheln.values()].some((a) => a.z !== stufe && a.g && ueberlappt(lage(a), lage(offen)))) offen.roll.value.z = 1e6; // ersetzt nur eine andere Stufe
-      offen.werk = kachelBauen(offen.d, { farben: W.farben, S, W: weit() ? (grob ? 1024 : 1536) : grob ? 1536 : 2048, z: stufe, saat: offen.i * 7919 + offen.j, haus3d: W.haus3d, schienen3d: W.schienen3d, teppich: W.teppich, laengs, ernst: W.ernst, spur: W.spur, spurrand: W.spurrand, route: routeIn(offen.i, offen.j), teile: eilig ? 1 : 16 }, stoffe(offen.roll));
+      offen.werk = kachelBauen(offen.d, { farben: W.farben, S, W: weit() ? (grob ? 1024 : 1536) : grob ? 1536 : 2048, z: stufe, saat: offen.i * 7919 + offen.j, haus3d: W.haus3d, schienen3d: W.schienen3d, teppich: W.teppich, laengs, ernst: W.ernst, spur: W.spur, spurrand: W.spurrand, routen: routenIn(offen.i, offen.j), teile: eilig ? 1 : 16 }, stoffe(offen.roll));
     }
     do { const { done, value } = offen.werk.next(); if (done) offen.g = value; else if (value) auftragen((offen.bild = value.ziel), value); } while (!offen.g && performance.now() - t0 < zeitraum);
     bau = Math.max(bau, performance.now() - t0);
@@ -201,24 +202,26 @@ function kachelnPflegen(jetzt, dt) {
   }
   return rollt || !fertig;
 }
-/** Die eigene Strecke in einer Kachel, aus der Nähe genau auf dem Gleis. */
-function routeIn(i, j) {
+/** Die eigene Route in einer Kachel, eine Linie je Zug, aus der Nähe genau auf dem Gleis. */
+const routenIn = (i, j) => weg.map((x) => routeIn(x, i, j)).filter((l) => l.length > 1);
+function routeIn(x, i, j) {
   const [ox, oy] = [i * S, j * S], da = (q) => q[0] > ox - 300 && q[1] > oy - 300 && q[0] < ox + S + 300 && q[1] < oy + S + 300;
-  if (weit()) return ich.linie.filter(da).map((q) => [q[0] - ox, q[1] - oy]);
-  const aus = [], drin = (q) => q[0] >= ox && q[1] >= oy && q[0] < ox + S && q[1] < oy + S;
-  for (let k = 0, n = Math.floor(ich.str.laenge / PROBE); k <= n; k++) {
-    if (!da(ich.proben[k])) { k += 20; continue; } // nur etwa jeder zwanzigste Punkt wird außerhalb angesehen
-    if (!drin(ich.proben[k]) && !(k && drin(ich.proben[k - 1])) && !(k < n && drin(ich.proben[k + 1]))) continue;
-    const q = gleisLage(ich.str, k * PROBE); aus.push([q.x - ox, q.y - oy]);
+  if (weit()) return x.linie.filter(da).map((q) => [q[0] - ox, q[1] - oy]);
+  if (!x.folgt) return [];
+  const l = Object.assign([], { strasse: x.strasse }), drin = (q) => q[0] >= ox && q[1] >= oy && q[0] < ox + S && q[1] < oy + S;
+  for (let k = Math.floor(ein(x).m / PROBE), n = Math.floor(aus(x).m / PROBE); k <= n; k++) {
+    if (!da(x.proben[k])) { k += 20; continue; } // nur etwa jeder zwanzigste Punkt wird außerhalb angesehen
+    if (!drin(x.proben[k]) && !(k && drin(x.proben[k - 1])) && !(k < n && drin(x.proben[k + 1]))) continue;
+    const q = gleisLage(x.str, k * PROBE); l.push([q.x - ox, q.y - oy]);
   }
-  return aus;
+  return l;
 }
 
 // ---------- Fahrt auf dem Gleis ----------
 /** Wo ein Zug bei Meter m wirklich steht: die Fahrtlinie, verschoben auf das Gleis der Karte. `l` ist das Gleis, null ohne Gleis, undefined ohne geladene Karte. */
 function gleisLage(str, m) {
   m = klemme(m, 0, str.laenge); const q = ort(punktBei(str, m));
-  if (weit()) return { x: q[0], y: q[1] };
+  if (weit() || str.frei) return { x: q[0], y: q[1] }; // frei: ein Bus bleibt auf der Straße, auch wenn ein Gleis daneben liegt
   const d = gleisabstand(W.ernst); if (str.lage?.d !== d) str.lage = { d, v: [] };
   const v = str.lage.v, k = Math.floor(m / PROBE), t = m / PROBE - k, a = v[k] ?? angleichenAb(str, k, d), b = v[k + 1] ?? a;
   return a ? { x: q[0] + a.x + (b.x - a.x) * t, y: q[1] + a.y + (b.y - a.y) * t, l: a.l, s: a.s } : { x: q[0], y: q[1] };
@@ -271,7 +274,7 @@ function dingeBauen(i, x) {
   if (w.p.length) hinstellen(x, w, RANDSTOFF); if (t.p.length) hinstellen(x, t, TAFELSTOFF); x.dinge = true;
 }
 function randPflegen() {
-  const an = W.ernst && !weit() && abstand() < 1100, m = ich.m, da = new Set(); U.zugm.value = m + ich.z.art.laenge / 2;
+  const an = W.ernst && !weit() && !ich.strasse && abstand() < 1100, m = ich.mk, da = new Set(); U.zugm.value = ich.m + ich.z.art.laenge / 2;
   if (an) for (let i = Math.max(0, Math.floor((m - 700) / ABSCHNITT)); i * ABSCHNITT < Math.min(m + 1100, ich.str.laenge); i++) da.add(i);
   for (const [i, x] of rand) { if (x.str !== ich.str || (an && !da.has(i))) randWeg(i); else x.g.visible = an; }
   if (!BILD?.flug || !rand.size) for (const i of da) { const x = rand.get(i); if (x?.dinge) continue; if (x) dingeBauen(i, x); else drahtBauen(i); if ((x ? x.dinge : rand.has(i)) && !erstesMal()) break; } // ein Abschnitt je Bild
@@ -363,6 +366,12 @@ function zugBauen(name, mode, eigen, angaben = {}) {
   szene.add(g);
   return { g, wagen, spiel, zeichen: {}, art, mode, schein, schild: schildNeu(name, eigen ? 'ich' : 'zug'), eigen };
 }
+/** Beim Umstieg wird aus dem eigenen Zug ein fremder und umgekehrt: Schild, Farbe und Größe des Zeichens. */
+function eigenMachen(z, ja) {
+  if (z.eigen === ja) return;
+  z.eigen = z.schild.eigen = ja; z.schild.e.className = `schild ${ja ? 'ich' : 'zug'}`;
+  for (const o of Object.values(z.zeichen)) { o.traverse((q) => q.geometry?.dispose()); z.g.remove(o); } z.zeichen = {}; z.auftritt = z.zeichenAn = null;
+}
 const zugWeg = (z) => { schildWeg(z.schild); z.schein.geometry.dispose(); szene.remove(z.g); };
 const zugZeigen = (z, ja) => { z.g.visible = z.schild.show = ja; };
 /** Maßstab der Züge: längs, hoch, quer. Er hängt nie vom Zoom ab, von weitem übernimmt das Zeichen. Spielzeug ist kürzer und dicker, passt aber noch neben ein Nachbargleis. */
@@ -384,7 +393,7 @@ function zugSetzen(z, str, m, dt) {
     const o = orte[i], frei = (q) => q.l && !q.l.tief;
     k.position.set(o.x - fokus[0], hoch, o.y - fokus[1]); k.rotation.y = -o.w; k.scale.set(mx, my, mz); for (const t of k.userData.spielzeug) t.visible = !W.ernst;
     Object.assign(k.userData, { w: o.w, kasten: o });
-    k.visible = da && (z.eigen || !!(frei(o.a) && frei(o.e))); // andere Züge nur dort, wo auch ein Gleis liegt, und nicht im Tunnel
+    k.visible = da && (z.eigen || str.frei || !!(frei(o.a) && frei(o.e))); // andere Züge nur dort, wo auch ein Gleis liegt, und nicht im Tunnel
   });
   const mitte = reihe[reihe.length >> 1]; zeichenSetzen(z, mitte, dt);
   const ab = reihe[0].position, zu = (von, nach) => von + (nach - von) * z.uebergang; z.schild.position = { x: zu(ab.x, mitte.position.x), y: zu(4 * my + 2, z.spitze ?? 0), z: zu(ab.z, mitte.position.z) };
@@ -445,33 +454,44 @@ function schilderSetzen(b, h) {
       q3.set(x.position.x, x.position.y + (x.haus ? (W.ernst ? 12 : 66) * x.haus.scale.y : x.vorrang < 2 ? 26 : x.vorrang < 3 ? 0 : 4), x.position.z).project(kam);
       let px = ((q3.x + 1) / 2) * b; const py = ((1 - q3.y) / 2) * h;
       if (x.vorrang < 2 && px > 0 && px < b) px = klemme(px, x.breite / 2 + 8, b - x.breite / 2 - 8); // Haltnamen am Rand hereinrücken
-      let k = [px - x.breite / 2, py - x.hoehe - 6, px + x.breite / 2, py - 6];
-      if (neben && x.haus) { const mx = ((q3.x + 1) / 2) * b, l = mx + 16 + x.breite < b - 4 ? mx + 16 : mx - 16 - x.breite; k = [klemme(l, 4, b - x.breite - 4), py - x.hoehe / 2 + 4, klemme(l, 4, b - x.breite - 4) + x.breite, py + x.hoehe / 2 + 4]; }
-      da = q3.z < 1 && k[0] > 2 && k[2] < b - 2 && k[1] > 2 && k[3] < h - 2 && !belegt.some((c) => k[0] < c[2] + 3 && k[2] > c[0] - 3 && k[1] < c[3] + 3 && k[3] > c[1] - 3);
-      if (da) { belegt.push(k); x.e.style.transform = `translate(${Math.round(k[0])}px,${Math.round(k[1])}px)`; }
+      const kasten = (l, o) => [l, o, l + x.breite, o + x.hoehe], mx = ((q3.x + 1) / 2) * b, mitte = py - x.hoehe / 2 + 4, drin = klemme(mx - x.breite / 2, 4, b - x.breite - 4);
+      const plaetze = neben && x.haus ? [kasten(mx + 16, mitte), kasten(mx - 16 - x.breite, mitte), kasten(drin, py + 18), kasten(drin, py - x.hoehe - 10)] : [kasten(px - x.breite / 2, py - x.hoehe - 6)]; // rechts, links, unter oder über dem Punkt
+      const k = q3.z < 1 && plaetze.find((k) => k[0] > 2 && k[2] < b - 2 && k[1] > 2 && k[3] < h - 2 && !belegt.some((c) => k[0] < c[2] + 3 && k[2] > c[0] - 3 && k[1] < c[3] + 3 && k[3] > c[1] - 3));
+      da = !!k; if (da) { belegt.push(k); x.e.style.transform = `translate(${Math.round(k[0])}px,${Math.round(k[1])}px)`; }
     }
     x.e.style.visibility = da ? '' : 'hidden';
   }
 }
 
 // ---------- Die eigene Fahrt ----------
+// Die Route: ein Abschnitt je Zug oder Bus. `ich` ist der Abschnitt, der gerade zählt.
 let ich = null, zeit = 0, tempo = 1, live = false, von = 0, bis = 1;
 const andere = new Map(), halte = [];
-let anschluss = null; // { str, plan, z }: der empfohlene Zug nach dem Aussteigen
-async function ichLaden() {
-  const trip = await fahrtHolen(tripId), leg = trip.legs[0];
-  if (echtzeitVerloren(leg, ich?.leg.realTime)) return; // letzten Stand behalten
-  const neu = fahrplan(trip); if (ich?.str.laenge === neu.str.laenge) neu.str = ich.str; // gleicher Weg: Gleislage behalten
-  Object.assign(ich ??= { z: null }, { leg, ...neu });
-  von = ich.plan[0].ab; bis = ich.plan.at(-1).an; leisteBauen();
-  $('name').textContent = `${zugName(leg)} nach ${ortsname(leg.headsign || leg.to.name)}`;
+let weg = routeLesen(P), zuege3 = []; // alle Abschnitte, und davon die, denen die Kamera folgen kann (keine Fähre)
+async function abschnittLaden(x) {
+  const trip = await fahrtHolen(x.tripId), leg = trip.legs[0];
+  if (echtzeitVerloren(leg, x.leg?.realTime)) return; // letzten Stand behalten
+  const neu = fahrplan(trip); if (x.str?.laenge === neu.str.laenge) neu.str = x.str; // gleicher Weg: Gleislage behalten
+  Object.assign(x, { leg, name: zugName(leg), strasse: STRASSE.includes(leg.mode), ...neu, ...ausschnitt(neu.plan, x) });
+  x.folgt = x.strasse || AUF_SCHIENEN.includes(leg.mode); x.str.frei = x.strasse; if (x.strasse && !/bus/i.test(x.name)) x.name = `Bus ${x.name}`;
+  if (!x.gefunden) console.warn('Einstieg oder Ausstieg nicht im Fahrplan', x.von, x.nach);
+  const halt = [leg.from, ...(leg.intermediateStops ?? []), leg.to].find((h) => h.name === ein(x).name); x.gleis = String(halt?.track ?? '').replace(/^(Gleis|Gl\.?|Bstg\.?|Steig)\s*/i, '').trim();
+  x.teile = [{ str: x.str, plan: x.plan, ab: x.plan[0].ab, an: x.plan.at(-1).an, spaet: null }];
 }
-/** Den empfohlenen Anschluss aus der Ausstiegsliste als zweite Schiene laden. */
-async function anschlussLaden() {
-  if (!P.get('um')) return;
-  const trip = await fahrtHolen(P.get('um')), f = fahrplan(trip), a = f.plan.findIndex((h) => h.name === P.get('von')), b = f.plan.findIndex((h, i) => i > a && h.name === P.get('nach'));
-  if (a < 0 || b < 0) return;
-  anschluss = { ...f, plan: f.plan.slice(a, b + 1), name: P.get('linie') ?? 'Anschluss', mode: 'REGIONAL_RAIL', leg: trip.legs[0] };
+async function routeLaden() {
+  const erstes = !zuege3.length, offen = erstes ? weg : weg.filter((x) => x.leg && Date.now() < x.plan.at(-1).an + 600000);
+  const antwort = await Promise.allSettled(offen.map(abschnittLaden)); for (const a of antwort) if (a.reason) console.warn('Fahrt nicht geladen', a.reason);
+  if (erstes) {
+    weg = weg.filter((x) => x.leg); zuege3 = weg.filter((x) => x.folgt);
+    if (!zuege3.length) throw antwort.find((a) => a.reason)?.reason ?? new Error('Diese Route kann ich in 3D nicht zeigen.');
+  }
+  von = ein(zuege3[0]).ab; bis = aus(zuege3.at(-1)).an; if (ich) leisteBauen();
+}
+/** Ab jetzt zählt ein anderer Abschnitt der Route. */
+function wechseln(x) {
+  if (ich) eigenMachen(ich.z, false);
+  ich = x; ich.frei = false; eigenMachen(ich.z, true); zugZeigen(ich.z, true);
+  $('name').textContent = `${kurz(x.name)} nach ${ortsname(x.leg.headsign || x.leg.to.name)}`; $('art').textContent = zugText(x.z.art);
 }
 /** Linie in Welteinheiten. Von weitem grob, damit sie wie gelegte Holzschienen schwingt. */
 function linieBauen(str, a = 0, b = str.laenge) {
@@ -486,22 +506,19 @@ const PUNKT = [new THREE.CylinderGeometry(21, 21, 8, 32), new THREE.CylinderGeom
 function wegeBauen() { // Schienen, Bahnhöfe und Schilder, die zur Fahrt gehören
   for (const o of [...wegegruppe.children]) { o.geometry?.dispose(); wegegruppe.remove(o); }
   for (const h of halte.splice(0)) schildWeg(h.x);
-  if (weit()) ich.linie = linieBauen(ich.str);
-  else { ich.linie = [ort(ich.str.p[0])]; ich.proben = Array.from({ length: Math.floor(ich.str.laenge / PROBE) + 1 }, (_, k) => ort(punktBei(ich.str, k * PROBE))); }
-  const o = (wegegruppe.userData.o = ich.linie[0]), nah = (l) => l.map((q) => [q[0] - o[0], q[1] - o[1]]);
-  const linien = [ich.linie], plan = ich.plan.map((h) => ({ ...h, str: ich.str }));
-  if (anschluss) {
-    if (weit()) linien.push(linieBauen(anschluss.str, anschluss.plan[0].m, anschluss.plan.at(-1).m));
-    plan.push({ ...anschluss.plan.at(-1), str: anschluss.str });
+  for (const x of weg) {
+    x.linie = weit() ? linieBauen(x.str, ein(x).m, aus(x).m) : [ort(punktBei(x.str, ein(x).m))];
+    if (!weit() && x.folgt) x.proben = Array.from({ length: Math.floor(x.str.laenge / PROBE) + 1 }, (_, k) => ort(punktBei(x.str, k * PROBE)));
   }
+  const o = (wegegruppe.userData.o = weg[0].linie[0]), nah = (l) => l.map((q) => [q[0] - o[0], q[1] - o[1]]);
+  const linien = weg.map((x) => x.linie), plan = weg.flatMap((x, i) => x.plan.slice(x.a + (i ? 1 : 0), x.b + 1).map((h, k, l) => ({ ...h, str: x.str, um: k === l.length - 1 && weg[i + 1] ? umstiegText(x, weg[i + 1], weit()) : '', t: i || k ? h.an : h.ab }))); // am Umstieg steht nur ein Schild
   if (weit()) wegegruppe.add(schienen(linien.map(nah), W.spur ? PROFIL.band(W.spur, W.spurrand) : PROFIL.brett).netz(SPUR3D)); // aus der Nähe gehört das Band zur Kachel
   korridor = new Set();
   if (weit()) for (const l of linien) for (const q of l) for (const a of [-350, 350]) for (const b of [-350, 350]) korridor.add(`${Math.floor((q[0] + a) / S)}/${Math.floor((q[1] + b) / S)}`);
   const L = FARBEN[W.farben], F = (x) => new THREE.Color(x);
   plan.forEach((h, i) => {
-    const q = ort(punktBei(h.str, h.m)), um = anschluss && h.str === ich.str && h.name === P.get('halt');
-    const x = schildNeu(`${ortsname(h.name)}  ${uhr(h.an)}${um ? `\n${umsteigeText((anschluss.plan[0].ab - h.an) / 60000)}: ${anschluss.name} ab ${uhr(anschluss.plan[0].ab)}` : ''}`, um ? 'um halt' : 'halt');
-    halte.push({ q, x, name: h.name }); if (um) x.vorrang = 0; else if (!i || h.m === ich.str.laenge || h.str !== ich.str) x.vorrang = 0.5;
+    const q = ort(punktBei(h.str, h.m)), um = h.um, x = schildNeu(`${ortsname(h.name)}  ${uhr(h.t)}${um && `\n${um}`}`, um ? 'um halt' : 'halt');
+    halte.push({ q, x, name: h.name }); if (um) x.vorrang = 0; else if (!i || i === plan.length - 1) x.vorrang = 0.5;
     if (!weit()) return;
     if (W.ernst) { // schlichter Punkt statt Spielzeugbahnhof
       x.haus = new THREE.Group(); x.haus.add(new THREE.Mesh(PUNKT[0], new THREE.MeshBasicMaterial({ color: um ? '#ffb020' : W.spur })), new THREE.Mesh(PUNKT[1], new THREE.MeshBasicMaterial({ color: W.dunkel ? '#0b1018' : '#ffffff' })));
@@ -533,7 +550,7 @@ async function andereLaden(t, q) {
     const neu = new Map();
     for (const x of await zuege({ sued: q.lat - 0.08, nord: q.lat + 0.08, west: q.lon - 0.13, ost: q.lon + 0.13 }, 13, a, b)) {
       const id = x.trips[0].tripId;
-      if (!(x.mode in FARBE) || id === tripId || zugName(x.trips[0]) === zugName(ich.leg)) continue;
+      if (!(x.mode in FARBE) || weg.some((w) => w.tripId === id || w.name === zugName(x.trips[0]))) continue;
       const p = polylinie(x.polyline), an = Date.parse(x.arrival), ab = Date.parse(x.departure);
       if (strecke(p).laenge < 1) continue;
       if (!neu.has(id)) neu.set(id, { mode: x.mode, name: zugName(x.trips[0]), teile: [] });
@@ -547,7 +564,8 @@ async function andereLaden(t, q) {
     fenster = { von: t - 1, bis: t + 15000 * Math.max(tempo, 1), q }; // kurz warten statt in Schleife anfragen
   } finally { laedt = false; }
 }
-const rangfolge = () => [...andere.values()].sort((x, y) => x.rang - y.rang || (x.id < y.id ? -1 : 1));
+/** Alle Züge außer dem eigenen: zuerst die der eigenen Route, dann nach Wichtigkeit. */
+const rangfolge = () => [...zuege3.filter((x) => x !== ich), ...[...andere.values()].sort((x, y) => x.rang - y.rang || (x.id < y.id ? -1 : 1))];
 const teilZu = (a, t) => a.teile.find((x) => t < x.an) ?? a.teile.at(-1), mitteZu = (f, t) => ort(punktBei(f.str, meterZurZeit(f.plan, t))), entfernt = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** Gekuppelte Züge fahren vor oder nach der Begegnung gemeinsam weiter. Sie sind ein Zug und brauchen kein zweites Gleis. */
 const gekuppelt = (a, b, t) => [-360, -180, 180, 360].some((s) => { const u = t + s * 1000, p = mitteZu(a, u); return entfernt(p, mitteZu(a, t)) > 200 && entfernt(p, mitteZu(b, u)) < 40; });
@@ -569,7 +587,7 @@ function planen(t) {
       }
     }));
   }
-  const steht = new Map([...andere.values()].filter((a) => a.z?.g.visible && a.z.reihe && !a.z.eng).map((a) => { const f = teilZu(a, t); return [f.str, Object.assign(a.z, { plan: f.plan })]; }));
+  const steht = new Map(rangfolge().filter((a) => a.z?.g.visible && a.z.reihe && !a.z.eng).map((a) => { const f = teilZu(a, t); return [f.str, Object.assign(a.z, { plan: f.plan })]; }));
   for (const [str, e] of enge) for (const x of e.values()) {
     if (x.egal || (str.meide?.length ?? 0) >= 12) continue; // shortcut: nach zwölf besetzten Spuren gibt er auf, die Wagen werden dann ausgeblendet
     const z = steht.get(str), jetzt = () => aufstellen(z, str, meterZurZeit(z.plan, t)), da = z && jetzt(), ab = da ? Math.ceil(da.vorn / PROBE) + 10 : 0; // wer ganz im Bild ist, wechselt nur weiter vorn das Gleis
@@ -598,11 +616,7 @@ function andereSetzen(t, dt) {
     }
     zugZeigen(a.z, da);
   }
-  if (anschluss) {
-    anschluss.z ??= zugBauen(anschluss.name, anschluss.mode, false, { q: anschluss.str.p[0], betreiber: anschluss.leg?.agencyName });
-    zugZeigen(anschluss.z, weit());
-    if (weit()) zugSetzen(anschluss.z, anschluss.str, meterZurZeit(anschluss.plan, t), dt);
-  }
+  if (weit()) for (const x of zuege3) if (x !== ich) { const da = t >= x.plan[0].ab && t <= x.plan.at(-1).an; zugZeigen(x.z, da); if (da) zugSetzen(x.z, x.str, meterZurZeit(x.plan, t), dt); } // von weitem nur die Züge der Route
 }
 
 // ---------- Kamera: ziehen dreht und neigt, zwei Finger oder Mausrad zoomen ----------
@@ -623,12 +637,11 @@ function blicken(sofort) {
 }
 /** Abstand, Drehung und Mitte, mit denen die ganze Strecke ins Bild passt: hochkant läuft sie nach oben, quer von links nach rechts. */
 function einpassen() {
-  const l14 = (q) => { const [x, y] = merc(q); return [x * 2 ** 14 * S, y * 2 ** 14 * S]; }, p = ich.plan.map((h) => l14(punktBei(ich.str, h.m)));
-  if (anschluss) p.push(l14(punktBei(anschluss.str, anschluss.plan.at(-1).m)));
-  const a = p[0], b = l14(punktBei(ich.str, ich.str.laenge)), hoch = innerWidth < innerHeight; let w = Math.atan2(b[1] - a[1], b[0] - a[0]); if (!hoch) w -= Math.PI / 2;
+  const l14 = (q) => { const [x, y] = merc(q); return [x * 2 ** 14 * S, y * 2 ** 14 * S]; }, p = weg.flatMap((x) => x.plan.slice(x.a, x.b + 1).map((h) => l14(punktBei(x.str, h.m))));
+  const a = p[0], b = p.at(-1), hoch = innerWidth < innerHeight; let w = Math.atan2(b[1] - a[1], b[0] - a[0]); if (!hoch) w -= Math.PI / 2;
   if (Math.sin(w) > 0.3) w += Math.PI; // Norden soll nie unten liegen
   const u = p.map((q) => -q[0] * Math.sin(w) + q[1] * Math.cos(w)), v = p.map((q) => q[0] * Math.cos(w) + q[1] * Math.sin(w)), [u0, u1, v0, v1] = [Math.min(...u), Math.max(...u), Math.min(...v), Math.max(...v)], mu = (u0 + u1) / 2, mv = (v0 + v1) / 2;
-  const t = Math.tan((17 * Math.PI) / 180), breit = (u1 - u0) / 2 / (t * (innerWidth / innerHeight) * 0.72), tief = (v1 - v0) / 2 / (t * (hoch ? 0.56 : 0.6));
+  const t = Math.tan((17 * Math.PI) / 180), breit = (u1 - u0) / 2 / (t * (innerWidth / innerHeight) * 0.72), frei = Math.max(0.2, ($('steuer').offsetTop - $('info').getBoundingClientRect().bottom) / innerHeight), tief = (v1 - v0) / 2 / (t * (hoch ? Math.min(0.56, frei * 0.8) : 0.6)); // Tafel und Steuerung sollen keinen Bahnhof verdecken
   fit = { gier: Math.atan2(Math.sin(w), Math.cos(w)), weit: Math.max(breit, tief, 4000) + (v1 - v0) * 0.2, mitte: [mv * Math.cos(w) - mu * Math.sin(w), mv * Math.sin(w) + mu * Math.cos(w)] };
 }
 function ganzeStrecke() {
@@ -673,7 +686,7 @@ function losfahren(dauer = 1.3) {
 }
 /** Zurück: derselbe Schwenk rückwärts, bis der Zug wieder von der Seite im Kopfbild steht. Meldet gleich, ob das Bild danach ohne Zeichnung weiterlaufen kann. */
 function heimfahren({ dauer, ...rahmen }) {
-  const nahtlos = live && !weit() && !!ich?.z; parent.postMessage({ heim: nahtlos }, location.origin); if (!ich?.z) return;
+  const nahtlos = live && !weit() && !!ich?.z && ich.m === ich.mk; parent.postMessage({ heim: nahtlos }, location.origin); if (!ich?.z) return;
   document.documentElement.classList.add('bild'); $('wahl').hidePopover?.(); stellen(rahmen); kopf.hin = null; BILD.still = true;
   const hin = { gier: kopf.gier, nick: kopf.nick, weit: abstand() }; BILD.flug = { e: 1, t: 0, dauer, heim: true, hin, von: { gier: (mitfahren() ? 0 : kopf.kurs) - Math.PI / 2, nick: 0, weit: vonFern() } };
 }
@@ -684,7 +697,7 @@ if (BILD) {
     if (origin !== location.origin || source !== parent) return;
     if (d === 'los' || d?.los) { document.documentElement.classList.remove('bild'); losfahren(d.los); }
     else if (d?.heim) heimfahren(d.heim);
-    else if (d?.seite) { Object.assign(BILD, { seite: true, still: true, flug: null, gemeldet: false, seit: 0, start: undefined }); stellen(d.seite); document.documentElement.classList.add('bild'); $('jetzt').click(); }
+    else if (d?.seite) { Object.assign(BILD, { seite: true, still: true, flug: null, gemeldet: false, seit: 0, start: undefined }); stellen(d.seite); document.documentElement.classList.add('bild'); $('jetzt').click(); anfang(); }
     else if (d?.stellen) stellen({ ...BILD, ...d.stellen });
     else if (d?.klapp) { BILD.klapp = { von: U.auf.value, nach: d.klapp.auf ? 1 : 0, t: 0, dauer: zahl(d.klapp.dauer, 0) }; BILD.ruht = false; }
     else if (d?.ruht !== undefined) BILD.ruht = d.ruht;
@@ -718,7 +731,8 @@ function kamera(dt) {
     stufeWaehlen();
   }
   const s = seite(), nah = mitfahren(); if (!nah && !s && kopf.nick < FLACH) kopf.nick = Math.min(FLACH, kopf.nick + dt * 0.4);
-  const r0 = ich.z.reihe, w = r0[s ? 0 : r0.length >> 1].userData.w, d = kopf.kurs === null ? 0 : Math.atan2(Math.sin(w - kopf.kurs), Math.cos(w - kopf.kurs));
+  const r0 = ich.z.reihe, [g0, g1] = [6, -6].map((x) => gleisLage(ich.str, ich.mk + x)), w = ich.m === ich.mk ? r0[s ? 0 : r0.length >> 1].userData.w : Math.atan2(g0.y - g1.y, g0.x - g1.x), // am Bahnsteig zählt das Gleis, der Zug ist noch weit weg
+    d = kopf.kurs === null ? 0 : Math.atan2(Math.sin(w - kopf.kurs), Math.cos(w - kopf.kurs));
   const vorher = kopf.kurs;
   kopf.kurs = kopf.kurs === null || vonDerSeite() ? w : kopf.kurs + d * (1 - Math.exp(-dt * (1.5 * Math.max(1, tempo / 4) + 300 * s ** 3))); // zur Seitenansicht hin immer genauer, sonst ruckt der Hintergrund beim Ankommen
   if (fl?.heim && !nah) kopf.gier += (kopf.kurs - vorher) * s;
@@ -807,17 +821,24 @@ document.querySelectorAll('[data-tempo]').forEach((b) => {
 });
 $('jetzt').onclick = () => { document.querySelector('[data-tempo="1"]').click(); live = true; };
 $('ganz').onclick = () => { if ($('ganz').value === 'zurueck') blicken(); else ganzeStrecke(); };
-$('leiste').oninput = (e) => { live = false; zeit = Number(e.target.value); leisteStellen(); };
+$('leiste').oninput = (e) => { live = false; ich.frei = false; zeit = Number(e.target.value); leisteStellen(); };
 /** Die Strecke als Linie: ein Punkt je Halt, dort wo der Zug zu dieser Zeit steht. */
 function leisteBauen() {
-  Object.assign($('leiste'), { min: von, max: bis }); const l = $('linie'), n = ich.plan.length - 1;
-  l.querySelectorAll('b').forEach((x) => x.remove());
-  l.append(...ich.plan.map((h, i) => { const b = document.createElement('b'); b.className = i && i < n ? '' : 'ende'; b.dataset.t = i ? h.an : h.ab; b.style.left = `${((b.dataset.t - von) / (bis - von)) * 100}%`; return b; })); l.classList.toggle('eng', n > 14);
-  $('enden').replaceChildren(...[[ich.plan[0], von], [ich.plan[n], bis]].map(([h, t]) => { const s = document.createElement('span'), b = document.createElement('b'); b.textContent = ortsname(h.name); s.append(b, uhr(t)); return s; }));
+  Object.assign($('leiste'), { min: von, max: bis }); const l = $('linie'), prozent = (t) => ((t - von) / (bis - von)) * 100, letzter = zuege3.length - 1;
+  const punkte = zuege3.flatMap((x, i) => x.plan.slice(x.a + (i ? 1 : 0), x.b + 1).map((h, k, alle) => { const rand = !i && !k, um = k === alle.length - 1 && i < letzter; return { t: rand ? h.ab : h.an, art: um ? 'um' : rand || (i === letzter && k === alle.length - 1) ? 'ende' : '', dauer: um ? Math.max(0, ein(zuege3[i + 1]).ab - h.an) : 0 }; }));
+  l.querySelectorAll('b').forEach((x) => x.remove()); l.classList.toggle('eng', punkte.length > 15);
+  l.append(...punkte.map((p) => { const b = document.createElement('b'); b.className = p.art; b.dataset.t = p.t; b.style.left = `${prozent(p.t)}%`; if (p.art === 'um') b.style.width = `calc(${prozent(von + p.dauer)}% + 16px)`; return b; })); // der Umstieg ist so lang, wie man wartet
+  const [a, b] = [[ein(zuege3[0]), von], [aus(zuege3[letzter]), bis]].map(([h, t]) => { const s = document.createElement('span'), b = document.createElement('b'); b.textContent = ortsname(h.name); s.append(b, uhr(t)); return s; });
+  const um = $('umstieg'), min = letzter && minuten(ein(zuege3[1]).ab, aus(zuege3[0]).an); um.hidden = !letzter;
+  if (letzter) { um.firstChild.textContent = letzter > 1 ? `${letzter} Umstiege` : ortsname(aus(zuege3[0]).name); um.lastChild.textContent = letzter > 1 ? 'nächsten zeigen' : min < 0 ? 'Anschluss verpasst' : `${min} min Umstieg`; }
+  $('enden').replaceChildren(a, um, b);
 }
+/** Springt kurz vor die nächste Ankunft am Umstieg, nach dem letzten wieder zum ersten. */
+$('umstieg').onclick = () => { const an = zuege3.slice(0, -1).map((x) => aus(x).an - 40000); live = false; ich.frei = false; zeit = Math.max(von, an.find((t) => t > zeit + 1000) ?? an[0]); leisteStellen(); };
 let gezogen = false; for (const n of ['pointerdown', 'pointerup', 'pointercancel', 'blur', 'focus']) $('leiste').addEventListener(n, () => { gezogen = n === 'pointerdown' || (n === 'focus' && $('leiste').matches(':focus-visible')); leisteStellen(); });
 function leisteStellen() {
-  const a = klemme((zeit - von) / (bis - von), 0, 1), i = ich.plan.findIndex((h) => zeit <= h.ab), h = ich.plan[i], steht = h && zeit >= h.an, wo = !h ? 'am Ziel' : steht || !i ? ortsname(h.name) : `vor ${ortsname(h.name)}`;
+  const x = abschnittBei(zuege3, zeit), a = klemme((zeit - von) / (bis - von), 0, 1), h = x.plan.find((o) => zeit <= o.ab), wartet = x !== zuege3[0] && zeit < ein(x).an;
+  const wo = wartet ? `Umstieg in ${ortsname(ein(x).name)}` : zeit <= ein(x).ab ? ortsname(ein(x).name) : zeit >= bis || !h ? 'am Ziel' : zeit >= h.an ? ortsname(h.name) : `vor ${ortsname(h.name)}`;
   $('leiste').value = zeit; $('leiste').setAttribute('aria-valuetext', `${uhr(zeit)}, ${wo}`); $('linie').style.setProperty('--a', a);
   for (const b of $('linie').querySelectorAll('b')) b.classList.toggle('war', b.dataset.t <= zeit);
   $('blase').hidden = !gezogen; if (gezogen) { $('blase').textContent = `${uhr(zeit)}  ${wo}`; const f = $('linie').offsetWidth, w = $('blase').offsetWidth / 2; $('blase').style.left = `${klemme(a * f, w - 14, f - w + 14)}px`; }
@@ -834,16 +855,25 @@ addEventListener('resize', () => mitteSuchen($('wahl').matches(':popover-open') 
 let letztes = 0, tafel = 0, laden = true;
 let LICHT_AN = wahl.licht === 'auto' && /^(tag|nacht)$/.test(P.get('licht')) ? P.get('licht') : ''; // Vorgabe aus dem Testpult, bis man hier selbst wählt
 const sonnenstand = () => ((LICHT_AN || wahl.licht) === 'auto' ? sonnenhoehe(zeit, punktBei(ich.str, meterZurZeit(ich.plan, zeit))) : (LICHT_AN || wahl.licht) === 'tag' ? 30 : -30);
+let sprung = null, blick = null;
+/** Beim Umstieg gleitet der Blick von einem Bahnsteig zum anderen. Liegt ein Bus dazwischen, springt er. */
+function umsteigen(zug, neu, dt) {
+  const n = 2 ** stufe * S; if (neu && blick) { const d = zug.map((x, i) => blick[i] - x / n); sprung = Math.hypot(...d) * 2 ** 14 * S < 3000 ? { d, t: 0 } : null; }
+  if (sprung) { sprung.t = RUHIG.matches ? 1 : Math.min(1, sprung.t + dt / 1.8); const e = 1 - THREE.MathUtils.smootherstep(sprung.t, 0, 1); zug = zug.map((x, i) => x + sprung.d[i] * n * e); if (sprung.t === 1) sprung = null; }
+  blick = zug.map((x) => x / n); return zug;
+}
 function schritt(jetzt) {
   const dt = klemme((jetzt - letztes) / 1000, 0, 0.25); letztes = jetzt;
   zeit = live ? Date.now() : klemme(zeit + dt * 1000 * tempo, von, bis);
-  const m = (ich.m = meterZurZeit(ich.plan, zeit)), hier = punktBei(ich.str, m);
+  const dran = vonDerSeite() ? kopfzug() : abschnittBei(zuege3, zeit, 25000), neu = dran !== ich; if (neu) wechseln(dran); // im Kopfbild wechselt die Startseite den Zug
+  const zug0 = ich === zuege3[0], m = (ich.m = meterZurZeit(ich.plan, zeit)); if (vonDerSeite()) ich.frei = true; else if (m >= ein(ich).m && m <= aus(ich).m) ich.frei = false; // frei: aus dem Kopfbild gekommen, der Zug ist noch nicht am Bahnsteig, der Blick bleibt trotzdem bei ihm
+  const mk = (ich.mk = ich.frei ? m : blickMeter(ich, m, !zug0 || zeit < ich.plan[0].ab)), hier = punktBei(ich.str, mk);
   // Je weiter draußen, desto mehr wandert der Blick vom Zug zur Mitte der Strecke
   const s = seite(), vor = mitfahren() && W.ernst ? 0.4 : 0;
   kopf.vor = s ? vor : kopf.vor + (vor - kopf.vor) * Math.min(1, dt * 4); // beim Mitfahren steht der Zugkopf im Bild, nicht die Zugmitte
-  const zug = ort(punktBei(ich.str, Math.min(m + ich.z.art.laenge * kopf.vor, ich.str.laenge))), t = mitfahren() ? 0 : weich(Math.log(abstand() / fit.weit), Math.log(0.25), Math.log(0.85)), f = fit.mitte.map((x) => x / meterJe());
+  const zug = umsteigen(ort(punktBei(ich.str, Math.min(mk + ich.z.art.laenge * kopf.vor, ich.str.laenge))), neu && !s, dt), t = mitfahren() ? 0 : weich(Math.log(abstand() / fit.weit), Math.log(0.25), Math.log(0.85)), f = fit.mitte.map((x) => x / meterJe());
   fokus = zug.map((x, i) => x + (f[i] - x) * t);
-  if (s) { const { orte: [o], reihe: [k] } = aufstellen(ich.z, ich.str, m), v = (k.userData.l * massstab()[0]) / 2 - BILD.kopf / BILD.je; fokus = [mix(fokus[0], o.x + (Math.cos(o.w) * v) / meterJe(), s), mix(fokus[1], o.y + (Math.sin(o.w) * v) / meterJe(), s)]; } // von der Seite hält der Blick die Zugspitze fest
+  if (s) { const { orte: [o], reihe: [k] } = aufstellen(ich.z, ich.str, mk), v = (k.userData.l * massstab()[0]) / 2 - BILD.kopf / BILD.je; fokus = [mix(fokus[0], o.x + (Math.cos(o.w) * v) / meterJe(), s), mix(fokus[1], o.y + (Math.sin(o.w) * v) / meterJe(), s)]; } // von der Seite hält der Blick die Zugspitze fest
   U.dick.value = weit() ? klemme(kopf.weit / 1300, 0.45, 2.2) : klemme(kopf.weit / 1900, 0.2, 1.4); U.R.value = radius(); dielen.offset.set(((fokus[0] / 3000) % 1), -((fokus[1] / 3000) % 1));
   laden = kachelnPflegen(jetzt, dt);
   if (W !== passend()) einrichten();
@@ -859,11 +889,11 @@ function schritt(jetzt) {
   if (jetzt - tafel < 250) return;
   tafel = jetzt; andereLaden(zeit, hier); planen(zeit);
   const zurueck = abstand() > fit.weit * 0.6; if (($('ganz').value === 'zurueck') !== zurueck) { $('ganz').value = zurueck ? 'zurueck' : ''; $('ganz').textContent = zurueck ? 'Zum Zug' : 'Ganze Strecke'; }
-  const diff = Math.round((zeit - Date.now()) / 60000), halt = ich.plan.find((h) => zeit <= h.ab), steht = halt && zeit >= halt.an;
+  const diff = Math.round((zeit - Date.now()) / 60000);
   $('zeit').textContent = uhr(zeit, true); $('zeit').append(Object.assign(document.createElement('small'), { textContent: Math.abs(diff) < 1 ? 'jetzt' : diff > 0 ? `Vorhersage, in ${diff} min` : `vor ${-diff} min` }));
-  const text = !halt ? 'Am Ziel angekommen' : steht ? `Hält in ${ortsname(halt.name)} bis ${uhr(halt.ab)}` : `Nächster Halt ${ortsname(halt.name)} um ${uhr(halt.an)}`;
+  const text = lageText(weg, ich, zeit);
   if ($('lage').textContent !== text) $('lage').textContent = text;
-  const tx = kartenfehler ? 'Karte lädt gerade nicht, ich versuche es weiter.' : `etwa ${Math.round((meterZurZeit(ich.plan, zeit + 1000) - m) * 3.6)} km/h`; if ($('tempo').textContent !== tx) $('tempo').textContent = tx;
+  const tx = kartenfehler ? 'Karte lädt gerade nicht, ich versuche es weiter.' : !zug0 && zeit < ein(ich).ab ? minuten(ein(ich).ab, zeit) < 1 ? 'Abfahrt gleich' : `Noch ${minuten(ein(ich).ab, zeit)} min bis zur Abfahrt` : `etwa ${Math.round((meterZurZeit(ich.plan, zeit + 1000) - m) * 3.6)} km/h`; if ($('tempo').textContent !== tx) $('tempo').textContent = tx;
   leisteStellen();
 }
 /** Nur so viele Bilder wie nötig, das schont den Akku. Beim Anfassen und Umbauen darf es flüssiger sein. */
@@ -875,18 +905,21 @@ function takt(jetzt) {
   if (jetzt - letztes >= abstand - 3) schritt(jetzt);
 }
 
+/** Der Zug, den die Startseite im Kopfbild zeigt. */
+const kopfzug = () => zuege3.find((x) => x.tripId === P.get('trip')) ?? zuege3[0];
+/** Fährt der Zug schon, gilt jetzt, sonst die Abfahrt am eigenen Bahnhof. */
+function anfang() { const t = Date.now(); live = t > (vonDerSeite() ? kopfzug() : zuege3[0]).plan[0].ab && t < bis; zeit = live ? t : klemme(Number(P.get('zeit')) || von, von, bis); }
+
 try {
-  if (!tripId) throw new Error('Kein Zug gewählt. Geh zurück und such dir einen aus.');
-  await ichLaden();
-  await anschlussLaden().catch((e) => console.warn('Anschluss nicht geladen', e));
-  S = (40075016.686 * Math.cos((ich.str.p[0].lat * Math.PI) / 180)) / 2 ** 14;
-  live = Date.now() > von && Date.now() < bis; zeit = live ? Date.now() : Number(P.get('zeit')) || von;
-  ich.z = zugBauen(zugName(ich.leg), ich.leg.mode, true, { linie: ich.leg.routeShortName, q: ich.str.p[0], betreiber: ich.leg.agencyName });
-  $('art').textContent = zugText(ich.z.art);
+  if (!weg.length) throw new Error('Kein Zug gewählt. Geh zurück und such dir einen aus.');
+  await routeLaden();
+  S = (40075016.686 * Math.cos((zuege3[0].str.p[0].lat * Math.PI) / 180)) / 2 ** 14;
+  for (const x of zuege3) { x.z = zugBauen(x.name, x.leg.mode, false, { linie: x.leg.routeShortName, q: x.str.p[0], betreiber: x.leg.agencyName }); zugZeigen(x.z, false); }
+  anfang(); wechseln(vonDerSeite() ? kopfzug() : abschnittBei(zuege3, zeit)); leisteBauen();
   einrichten(true); mitteSuchen(); schub.copy(schubZiel); letztes = performance.now(); requestAnimationFrame(takt);
-  setInterval(() => { if (!document.hidden) ichLaden().catch((e) => console.warn('Zugdaten nicht erneuert', e)); }, 60000);
+  setInterval(() => { if (!document.hidden) routeLaden().catch((e) => console.warn('Zugdaten nicht erneuert', e)); }, 60000);
 } catch (e) {
   console.error(e); $('name').textContent = 'Das hat nicht geklappt'; $('lage').textContent = e.message;
   if (BILD) parent.postMessage({ bereit: true }, location.origin);
 }
-if (location.hostname === 'localhost') window.pruefung = { BILD, get fokus() { return fokus; }, planen, neuPlanen: () => { geplant = 0; }, r, szene, kam, U, kopf, wahl, abstand, ganzeStrecke, zoomen, get stufe() { return stufe; }, get klein() { return klein; }, get fit() { return fit; }, kacheln, andere, nach, schritt, einrichten, malen, get ich() { return ich; }, get laden() { return laden; }, get bau() { return bau; }, get zeit() { return zeit; }, set zeit(t) { live = false; zeit = t; }, set tempo(t) { tempo = t; } };
+if (location.hostname === 'localhost') window.pruefung = { BILD, get fokus() { return fokus; }, planen, neuPlanen: () => { geplant = 0; }, r, szene, kam, U, kopf, wahl, abstand, ganzeStrecke, zoomen, get stufe() { return stufe; }, get klein() { return klein; }, get fit() { return fit; }, kacheln, andere, nach, schritt, einrichten, malen, get ich() { return ich; }, get weg() { return weg; }, get laden() { return laden; }, get bau() { return bau; }, get zeit() { return zeit; }, set zeit(t) { live = false; zeit = t; }, set tempo(t) { tempo = t; } };
