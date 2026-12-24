@@ -20,9 +20,11 @@ Quellen stehen auf der Karte als eine leise Zeile unten, der volle Text einen Ti
 
 **Hell und Dunkel** wechseln mit Sonnenauf- und -untergang am Startort, nicht mit der Einstellung des Geräts.
 
-**Zugfenster:** der echte Ort des Zuges, gezeichnet wie der Rest: flächig, vorn dunkel, hinten hell, Rot nur für Zug, einzelne Dächer und Sonne. Wenige Ebenen: Vom Wald bleibt nur der Rand am Gleis, Häuser verschwinden nach gut 600 Metern. Wahrzeichen bleiben von fern sichtbar (Kirchen, Bahnhöfe, Türme, Schornsteine, Windräder, Kühltürme aus basemap.de). Nennt die Karte keine Höhe, gilt eine übliche.
+**Zugfenster:** der echte Ort des Zuges, gezeichnet wie der Rest: flächig, vorn dunkel, hinten hell, Rot nur für Zug, einzelne Dächer und Sonne. Wenige Ebenen: Vom Wald bleiben die ersten gut 100 Meter neben dem Gleis, vorn dunkel, dahinter heller, Häuser verschwinden nach gut 600 Metern. Wahrzeichen bleiben von fern sichtbar (Kirchen, Bahnhöfe, Türme, Schornsteine, Windräder, Kühltürme aus basemap.de). Nennt die Karte keine Höhe, gilt eine übliche. Vor dem Zug steht nie etwas: Was näher an der Kamera ist, wird weggeschnitten, Masten und Signale rücken dahinter.
 
-**Übergang in 3D:** derselbe Zug bleibt im Bild, die Kamera schwenkt, Farbe und Wald wachsen hinein. Nie kürzer als 1,5 Sekunden. **Zurück**, drei Entwürfe: Schwenk rückwärts mit dem Pult von unten, ein dicht vorbeifahrender Wagen, ein Tunnel. Den Führerstand hat der Nutzer verworfen.
+**Am Gleis:** Oberleitung in den sachlichen Welten überall, wo die Karte das Gleis als elektrifiziert nennt, Masten alle 60 Meter (nicht die echten Standorte). Signale, Kilometer- und Tempotafeln stehen am echten Ort. Ob ein Signal gerade Rot oder Grün zeigt, ist nicht öffentlich: Wir zeigen Grün vor dem Zug und Rot dahinter, weil das Gleis dort belegt ist. Signale der Gegenrichtung bleiben dunkel. Im Kopfbild drehen sie sich zum Betrachter.
+
+**Übergang in 3D:** derselbe Zug bleibt im Bild, die Kamera schwenkt, Farbe und Wald wachsen hinein. Nie kürzer als 1,5 Sekunden. **Zurück** derselbe Schwenk rückwärts, das Pult fährt von unten hoch und verdeckt den Zug nie. Währenddessen wird keine Kachel gebaut, sonst ruckelt es.
 
 **Streckenleiste:** Die Fahrt als Linie mit einem Punkt je Halt, der Zug fährt darauf, Gefahrenes ist rot. Beim Ziehen nennt eine Blase Zeit und Halt. **Ansichtsmenü:** Welten als kleine Bilder aus der eigenen 3D-Ansicht (Kartendaten © GeoBasis-DE / BKG, CC BY 4.0), „Fertig“ unten, ein Klick daneben schließt. Der Zug rückt solange ins Freie.
 

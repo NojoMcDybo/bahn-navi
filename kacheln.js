@@ -63,7 +63,7 @@ async function lesen(z, x, y, S) {
       if (z < 14 && /^Stra/.test(k)) return;
       for (const l of ls) { // Güter- und Personengleise stehen oft doppelt in der Karte
         const id = `${tunnel}${l.map((q) => q.map(Math.round)).join()}`; if (gesehen.has(id)) continue;
-        gesehen.add(id); (tunnel ? d.tunnel : d.gleise).push(Object.assign(l, { zwei: p.anzahl === 2000, tief: tunnel, strasse: /^(Stra|Stadt)/.test(k) }));
+        gesehen.add(id); (tunnel ? d.tunnel : d.gleise).push(Object.assign(l, { zwei: p.anzahl === 2000, tief: tunnel, strom: /^Elektr/.test(p.typ ?? ''), strasse: /^(Stra|Stadt)/.test(k) }));
       }
       return;
     }
@@ -106,11 +106,12 @@ const farbe = {}, F = (x) => (farbe[x] ??= new THREE.Color(x)), WEISS = new THRE
 /** Dreiecke mit Farbe je Ecke. `fuss` ist die Hausmitte, um die ein Haus als Ganzes aufklappt. */
 export class Haufen {
   p = []; n = []; c = []; u = []; m = []; fuss = [0, 0]; marke = false; // marke: Wahrzeichen, das in der Zeichnung auch von fern zu sehen ist (steckt in u)
+  lampe = null; // [Streckenmeter, 1 Hauptsignal oder 0 Vorsignal], steckt auch in u
   drei(a, b, d, f, uv, mi) {
     const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], g = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
     const n = [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]], l = Math.hypot(...n);
     if (!(l > 1e-6)) return;
-    [a, b, d].forEach((q, i) => { this.p.push(...q); this.n.push(n[0] / l, n[1] / l, n[2] / l); const o = q[1] < 0.1 ? 0.78 : 1; this.c.push(f.r * o, f.g * o, f.b * o); this.u.push(...(uv ? [uv[i][0] + (this.marke ? 1000 : 0), uv[i][1]] : this.marke ? [-3, -3] : [-1, -1])); this.m.push(...(mi ? mi[i] : this.fuss)); });
+    [a, b, d].forEach((q, i) => { this.p.push(...q); this.n.push(n[0] / l, n[1] / l, n[2] / l); const o = q[1] < 0.1 ? 0.78 : 1; this.c.push(f.r * o, f.g * o, f.b * o); this.u.push(...(this.lampe ? [-10 - this.lampe[0], this.lampe[1]] : uv ? [uv[i][0] + (this.marke ? 1000 : 0), uv[i][1]] : this.marke ? [-3, -3] : [-1, -1])); this.m.push(...(mi ? mi[i] : this.fuss)); });
   }
   wand(a, b, h, f) { // a, b am Boden, von außen gesehen links nach rechts
     const A = [a[0], 0, a[1]], B = [b[0], 0, b[1]], C = [b[0], h, b[1]], D = [a[0], h, a[1]], w = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5)), s = Math.max(1, Math.round(h / 4.5));
@@ -135,12 +136,16 @@ function kasten(ring) { // kleinstes umschließendes Rechteck
 }
 
 // ---------- Boden: alles Flache wird einmal gemalt, danach kostet es fast nichts mehr ----------
-function boden(d, L, S, W, gleise, { weit, bahn, haeuser, saum, ernst }) {
-  const c = Object.assign(document.createElement('canvas'), { width: W, height: W }), g = c.getContext('2d'), k = W / S;
-  g.scale(k, k); g.fillStyle = L.boden; g.fillRect(0, 0, S, S); g.lineJoin = g.lineCap = 'round';
-  const flaeche = (ringe, f, dx = 0, dy = 0) => { g.beginPath(); for (const r of ringe) { r.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](q[0] + dx, q[1] + dy)); g.closePath(); } g.fillStyle = f; g.fill('evenodd'); };
-  const linie = (l, b, f, strich = []) => { g.beginPath(); l.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); g.lineWidth = b; g.strokeStyle = f; g.setLineDash(strich); g.stroke(); };
-  if (d.land) { g.fillStyle = L.ausland ?? L.rand; g.fillRect(0, 0, S, S); for (const r of d.land) { flaeche(r, L.boden); g.lineWidth = 3; g.strokeStyle = L.boden; g.stroke(); } } // Ausland bleibt hell
+const flaechen = new Map(); // je Größe eine Malfläche. Ohne Grafikkarte gemalt: Sonst stockt das Bild beim Hochladen, bis alles fertig ist
+const malflaeche = (b, h) => { const k = `${b}/${h}`; if (!flaechen.has(k)) flaechen.set(k, Object.assign(document.createElement('canvas'), { width: b, height: h }).getContext('2d', { willReadFrequently: true })); return flaechen.get(k); };
+/** Malt den Boden in `teile` Streifen und gibt jeden mit yield { ziel, streifen, y, ende } zum Hochladen heraus. Liefert die Textur. */
+function* boden(d, L, S, W, gleise, { weit, bahn, haeuser, saum, ernst, teile }) {
+  const k = W / S, striche = [];
+  const weg = (ringe, zu, rand, dx, dy, mal) => { const p = new Path2D(); let y0 = Infinity, y1 = -Infinity; for (const r of ringe) { r.forEach((q, i) => { p[i ? 'lineTo' : 'moveTo'](q[0] + dx, q[1] + dy); y0 = Math.min(y0, q[1] + dy); y1 = Math.max(y1, q[1] + dy); }); if (zu) p.closePath(); } striche.push({ y0: y0 - rand, y1: y1 + rand, mal: (g) => mal(g, p) }); };
+  const flaeche = (ringe, f, dx = 0, dy = 0, kontur = 0, kf = f) => weg(ringe, true, kontur, dx, dy, (g, p) => { g.fillStyle = f; g.fill(p, 'evenodd'); if (kontur) { g.lineWidth = kontur; g.strokeStyle = kf; g.setLineDash([]); g.stroke(p); } });
+  const linie = (l, b, f, strich = []) => weg([l], false, b, 0, 0, (g, p) => { g.lineWidth = b; g.strokeStyle = f; g.setLineDash(strich); g.stroke(p); });
+  const quadrat = [[0, 0], [S, 0], [S, S], [0, S]];
+  if (d.land) { flaeche([quadrat], L.ausland ?? L.rand); for (const r of d.land) flaeche(r, L.boden, 0, 0, 3); } // Ausland bleibt hell
   for (const f of d.flaechen) flaeche(f.ringe, L[f.art] ?? L.park);
   for (const l of d.wasser) linie(l, 7, L.wasser);
   const st = [...d.strassen].sort((a, b) => a.b - b.b);
@@ -148,18 +153,22 @@ function boden(d, L, S, W, gleise, { weit, bahn, haeuser, saum, ernst }) {
   if (ernst && bahn && gleise.length) { for (const l of gleise) linie(l, 6.6, L.rand); for (const l of gleise) linie(l, 4.6, L.schotter); }
   for (const s of st) linie(s.l, s.b * eng + (ernst ? (weit ? 1.6 : 4.4) : weit ? 3 : 5), L.rand);
   for (const s of st) linie(s.l, s.b * eng, (weit && s.b > 9 && L.haupt) || L.weg);
-  if (ernst && !weit) { // weicher Schatten am Fuß der Häuser
-    g.save(); g.shadowColor = '#00000059'; g.shadowBlur = 7 * k; g.fillStyle = L.rand; g.beginPath(); for (const h of d.haeuser) { h.ring.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); g.closePath(); } g.fill(); g.restore();
-  }
+  if (ernst && !weit) for (const h of d.haeuser) weg([h.ring], true, 14, 0, 0, (g, p) => { g.save(); g.shadowColor = '#00000059'; g.shadowBlur = 7 * k; g.fillStyle = L.rand; g.fill(p); g.restore(); }); // weicher Schatten am Fuß der Häuser
   if (L.strich && !weit && !ernst) for (const s of st) linie(s.l, 1.6, L.strich, [9, 11]);
   if (weit) for (const l of d.gleise) linie(l, 3.5, L.gleis);
   if (haeuser) {
     for (const h of d.haeuser) flaeche([h.ring], '#00000022', 4, 5);
-    for (const h of d.haeuser) { flaeche([h.ring], h.f); g.lineWidth = 2.2; g.strokeStyle = '#ffffff66'; g.setLineDash([]); g.stroke(); }
+    for (const h of d.haeuser) flaeche([h.ring], h.f, 0, 0, 2.2, '#ffffff66');
   }
-  if (saum) { g.setLineDash([]); g.lineWidth = 5; g.strokeStyle = L.rand; g.strokeRect(0, 0, S, S); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
+  if (saum) linie([...quadrat, quadrat[0]], 5, L.rand);
+  yield;
+  const ziel = Object.assign(new THREE.FramebufferTexture(W, W), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, flipY: true }), h = W / teile, g = malflaeche(W, h);
+  for (let i = 0; i < teile; i++) {
+    g.setTransform(k, 0, 0, k, 0, -i * h); g.fillStyle = L.boden; g.fillRect(0, 0, S, S); g.lineJoin = g.lineCap = 'round';
+    for (const x of striche) if (x.y1 * k > i * h && x.y0 * k < (i + 1) * h) x.mal(g);
+    yield { ziel, streifen: g.canvas, y: W - (i + 1) * h, anfang: !i, ende: i === teile - 1 };
+  }
+  return ziel;
 }
 
 // ---------- Fahrbahnlinien und Schienen der sachlichen Karte, als Flächen, damit sie auch nah scharf bleiben ----------
@@ -181,9 +190,11 @@ function feinheiten(d, L, S, gleise) {
 }
 
 // ---------- Häuser ----------
-function haeuser(d, L, gleise, z) {
+function* haeuser(d, L, gleise, z) {
+  let n = 0;
   const w = new Haufen(), o3 = (q, y) => [q[0], y, q[1]];
   for (const h of d.haeuser) {
+    if (++n % 25 === 0) yield;
     if (h.ring.some((q) => anLinie(q, gleise, 8))) continue; // Bahnsteigdächer würden die Züge verdecken
     w.fuss = h.mitte;
     const bahnhof = /Bahnhof/.test(h.klasse), kirche = /Kirche|Kapelle|Dom|Kloster/.test(h.klasse); w.marke = bahnhof || kirche || /Burg|Schloss|Stadion/.test(h.klasse);
@@ -256,21 +267,24 @@ const ballen = (teile) => mergeGeometries(teile.map(([x, y, z, r], n) => {
 const LAUB = ballen([[0, 0.1, 0, 0.78], [0.42, -0.22, 0.16, 0.56], [-0.36, -0.3, 0.3, 0.52], [-0.12, -0.18, -0.46, 0.56]]);
 const NADEL = mergeGeometries([[-0.55, 0.78, 0.95], [0.1, 0.6, 0.9], [0.72, 0.4, 0.85]].map(([y, r, h]) => new THREE.ConeGeometry(r, h, 9).translate(0, y, 0)));
 const OBEN = new THREE.Vector3(0, 1, 0);
-function baeume(d, S, gleise, z, weit, L, ernst, stoffe) {
+function* baeume(d, S, gleise, z, weit, L, ernst, stoffe) {
   const orte = [], farben = L.baum ?? BAUM; // im Wald stehen die Bäume nur am Gleis dicht, das spart dem Handy viel Arbeit
   for (const { art, ringe, klasse } of d.flaechen) {
     const dicht = art === 'park' || art === 'wald' ? (weit ? 1600 : art === 'wald' ? 330 : 650) : art === 'wohn' && !weit ? 2400 : 0;
     if (!dicht) continue;
     const xs = ringe[0].map((q) => q[0]), ys = ringe[0].map((q) => q[1]), x0 = Math.max(0, Math.min(...xs)), x1 = Math.min(S, Math.max(...xs)), y0 = Math.max(0, Math.min(...ys)), y1 = Math.min(S, Math.max(...ys));
     if (x1 <= x0 || y1 <= y0) continue;
-    for (let i = Math.min(2500, ((x1 - x0) * (y1 - y0)) / dicht); i > 0; i--) { const q = [x0 + z() * (x1 - x0), y0 + z() * (y1 - y0)]; if (innen(q, ringe[0]) && (art !== 'wald' || weit || z() < 0.3 || anLinie(q, gleise, 220))) { q.wald = art !== 'wohn'; q.nadel = ernst && art === 'wald' && z() < nadelAnteil(klasse); orte.push(q); } }
+    yield; for (let i = Math.min(2500, ((x1 - x0) * (y1 - y0)) / dicht); i > 0; i--) { const q = [x0 + z() * (x1 - x0), y0 + z() * (y1 - y0)]; if (innen(q, ringe[0]) && (art !== 'wald' || weit || z() < 0.3 || anLinie(q, gleise, 220))) { q.wald = art !== 'wohn'; q.nadel = ernst && art === 'wald' && z() < nadelAnteil(klasse); orte.push(q); } }
   }
   for (const q of d.reihen) if (!anLinie(q, gleise, 30)) orte.push([q[0], q[1]]); // eine Reihe direkt am Gleis würde den Zug verdecken
   const seen = d.flaechen.filter((f) => f.art === 'wasser');
-  const frei = orte.filter((q) => !anLinie(q, gleise, weit ? 48 : 13) && !seen.some((f) => innen(q, f.ringe[0])) && !anLinie(q, d.wasser, 8) && !d.strassen.some((s) => anLinie(q, [s.l], s.b / 2 + 2)) && !d.haeuser.some((h) => Math.abs(h.mitte[0] - q[0]) < 60 && Math.abs(h.mitte[1] - q[1]) < 60 && innen(q, h.ring)));
-  // Vorn steht nur die Reihe am Gleis, der Rest ist eine eigene Gruppe: Die Zeichnung im Kopfbild lässt ihn weg, er macht fast alle Dreiecke aus.
+  const frei = []; for (const [i, q] of orte.entries()) { if (i % 60 === 59) yield; if (!anLinie(q, gleise, weit ? 48 : 13) && !seen.some((f) => innen(q, f.ringe[0])) && !anLinie(q, d.wasser, 8) && !d.strassen.some((s) => anLinie(q, [s.l], s.b / 2 + 2)) && !d.haeuser.some((h) => Math.abs(h.mitte[0] - q[0]) < 60 && Math.abs(h.mitte[1] - q[1]) < 60 && innen(q, h.ring))) frei.push(q); }
+  // Die Zeichnung im Kopfbild zeigt vom Wald nur die ersten gut hundert Meter, der Rest (hinten) macht fast alle Dreiecke aus. Aus der Nähe in Felder geteilt, damit nur gezeichnet wird, was im Bild liegt.
   const alle = [];
-  for (const [gruppe, hinten] of weit ? [[frei, false]] : [false, true].map((h) => [frei.filter((q) => anLinie(q, gleise, q.wald ? 55 : 32) !== h), h])) {
+  const felder = new Map(), feld = weit || !ernst ? S : S / 4;
+  yield; for (const q of frei) { const hinten = !weit && !anLinie(q, gleise, q.wald ? 130 : 32), k = `${hinten}/${Math.floor(q[0] / feld)}/${Math.floor(q[1] / feld)}`; if (!felder.has(k)) felder.set(k, [[], hinten]); felder.get(k)[0].push(q); }
+  for (const [gruppe, hinten] of felder.values()) {
+    yield;
     const st = hinten ? stoffe.wald : stoffe.baum, spitz = gruppe.filter((q) => q.nadel).length, mm = (g, n) => Object.assign(new THREE.InstancedMesh(g, st, n), { customDepthMaterial: hinten ? stoffe.tiefeWald : stoffe.tiefeBaum });
     const krone = mm(ernst ? LAUB : KRONE, gruppe.length - spitz), nadel = mm(NADEL, spitz), stamm = mm(STAMM, gruppe.length), m = new THREE.Matrix4(), q0 = new THREE.Quaternion(), o = weit ? 1.1 : 0.75; let a = 0, b = 0;
     gruppe.forEach((q, i) => {
@@ -320,8 +334,8 @@ export function schienen(linien, profil) {
   return h;
 }
 
-/** Baut eine Kachel als Gruppe. `route` ist die eigene Strecke in Kachelmetern: Wo die Karte dort kein Gleis kennt, wird eines ergänzt. */
-export function kachelBauen(d, { farben, S, W, z: stufe, saat, haus3d, schienen3d, teppich, laengs, ernst, route, spur, spurrand }, stoffe) {
+/** Baut eine Kachel als Gruppe. `route` ist die eigene Strecke in Kachelmetern: Wo die Karte dort kein Gleis kennt, wird eines ergänzt. In Häppchen: jedes yield ist eine Stelle, an der das nächste Bild gezeichnet werden darf. Herausgegebene Streifen des Bodens muss der Aufrufer in die Textur laden. `teile`: Zahl der Streifen. */
+export function* kachelBauen(d, { farben, S, W, z: stufe, saat, haus3d, schienen3d, teppich, laengs, ernst, route, spur, spurrand, teile }, stoffe) {
   const gruppe = new THREE.Group(), weit = stufe < 14, L = { ...FARBEN[farben], ...(weit && FARBEN[farben].fern) }, z = wuerfel(saat % 2147483646 + 1);
   if (weit && ernst) haus3d = false; // sachliche Karten bleiben von weitem flach
   if (weit && haus3d && !d.haeuser.length) spielhaeuser(d, S, stufe, z);
@@ -329,14 +343,15 @@ export function kachelBauen(d, { farben, S, W, z: stufe, saat, haus3d, schienen3
   const extra = [];
   if (!weit) route.forEach((b, i) => { const a = route[i - 1]; if (a && !anLinie([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], [...d.gleise, ...d.tunnel], 14)) extra.push([a, b]); });
   const gleise = weit ? [] : [...d.gleise, ...extra], frei = weit ? [route] : gleise, einzel = einzeln(gleise, gleisabstand(ernst));
-  const bild = boden(d, L, S, W, einzel, { weit, bahn: ernst, haeuser: !haus3d && !weit, saum: teppich, ernst }), oben = stoffe.boden(bild);
+  const bild = yield* boden(d, L, S, W, einzel, { weit, bahn: ernst, haeuser: !haus3d && !weit, saum: teppich, ernst, teile }), oben = stoffe.boden(bild);
+  yield;
   // Der Teppich hat eine Dicke und genug Streifen, um sich aufzurollen
   const f = teppich ? new THREE.Mesh(new THREE.BoxGeometry(S, 14, S, laengs ? 1 : 72, 1, laengs ? 72 : 1).translate(S / 2, -7, S / 2), [0, 1, 2, 3, 4, 5].map((i) => (i === 2 ? oben : stoffe.saum)))
     : new THREE.Mesh(new THREE.PlaneGeometry(S, S).rotateX(-Math.PI / 2).translate(S / 2, 0, S / 2), oben);
   f.receiveShadow = true; f.frustumCulled = !teppich; if (teppich) { f.castShadow = true; f.customDepthMaterial = stoffe.tiefeBoden; } gruppe.add(f);
-  if (haus3d && (d.haeuser.length || d.marken.length)) gruppe.add(haeuser(d, L, frei.filter((l) => !l.strasse), z).netz(stoffe.haus, stoffe.tiefeHaus));
-  if (haus3d) gruppe.add(...baeume(d, S, frei, z, weit, L, ernst, stoffe));
-  if (!ernst && einzel.length) { // Holzbrettchen oder aufgedruckt; der Druck rollt sich mit dem Teppich auf
+  if (haus3d && (d.haeuser.length || d.marken.length)) gruppe.add((yield* haeuser(d, L, frei.filter((l) => !l.strasse), z)).netz(stoffe.haus, stoffe.tiefeHaus));
+  if (haus3d) gruppe.add(...(yield* baeume(d, S, !weit && route.length > 1 ? [...frei, route] : frei, z, weit, L, ernst, stoffe)));
+  yield; if (!ernst && einzel.length) { // Holzbrettchen oder aufgedruckt; der Druck rollt sich mit dem Teppich auf
     const x = schienen3d ? schienen(einzel, PROFIL.schmal).netz(stoffe.schiene) : schwellen(schienen(einzel.map(geteilt), PROFIL.druck), einzel).netz(stoffe.druck);
     x.castShadow = !!schienen3d; x.frustumCulled = !teppich; gruppe.add(x);
   }

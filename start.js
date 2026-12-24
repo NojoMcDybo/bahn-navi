@@ -267,22 +267,22 @@ async function oeffnen() {
   await Promise.all(klapper.map(ende)); if (welt !== ich || ich.zu) return;
   app.classList.add('frei'); pausen(); sende({ los: 1.3 * zeitlupe() }); ich.rahmen.focus();
 }
-/** Zurück auf die Startseite. Drei Wege zur Auswahl im Testpult, alle dauern DAUER. Wer noch lädt, bekommt die Zeichnung zurück. */
+/** Zurück auf die Startseite. Wer noch lädt, bekommt die Zeichnung zurück. */
 async function zurueck() {
   const ich = welt; if (!ich?.offen || ich.zu) return; ich.zu = true; $('warten').hidden = true;
   if (!app.classList.contains('frei') && !app.classList.contains('echt')) {
     for (const a of klapper) a.reverse(); await Promise.all(klapper.map(ende)); weltWeg(); app.classList.remove('gross'); pausen(); return void setTimeout(kopfLaden, 1000);
   }
-  const weg = RUHIG.matches ? null : { vorbei: vorbeifahren, tunnel: tunneln }[lesen('rueckweg')]; if (weg) await weg(ich); else await schwenken(ich);
+  await schwenken(ich);
 }
 /** Die Startseite steht wieder: das Kopfbild läuft mit demselben Rahmen weiter. */
 function daheim(ich) { Object.assign(ich, { offen: false, zu: false, kopf: true }); ich.rahmen.inert = true; erwarten(ich); sende({ seite: kopfbild() }); }
 const klappen = () => { for (const a of klapper) a.cancel(); klapper = []; };
-/** Sofort umschalten, solange etwas davor ist. */
+/** Sofort umschalten, solange die Zeichnung davor steht. */
 function umschalten(ich) {
   klappen(); app.classList.add('sofort'); app.classList.remove('frei', 'gross', 'echt'); for (const a of ich.rahmen.getAnimations()) a.cancel(); ich.rahmen.style.opacity = 0; daheim(ich); void app.offsetWidth; app.classList.remove('sofort'); pausen(); verschmelzen(ich);
 }
-/** 1: Die Kamera schwenkt zurück, die Farbe geht, das Pult fährt darunter hoch. Nach dem Vorspulen steht der Zug woanders, dann übernimmt am Ende die Zeichnung. */
+/** Die Kamera schwenkt zurück, die Farbe geht, das Pult fährt darunter hoch. Nach dem Vorspulen steht der Zug woanders, dann übernimmt am Ende die Zeichnung. */
 async function schwenken(ich) {
   klappen(); const antwort = new Promise((ok) => { ich.heim = ok; setTimeout(ok, 1000, false); }), durch = new Promise((ok) => { ich.durch = ok; setTimeout(ok, DAUER * zeitlupe() + 2500); });
   sende({ heim: { dauer: RUHIG.matches ? 0.01 : (DAUER / 1000) * zeitlupe(), ...kopfbild(), hoch: 0 } }); const nahtlos = await antwort; if (welt !== ich) return;
@@ -294,19 +294,6 @@ async function schwenken(ich) {
   if (!nahtlos) { await warte(DAUER * 0.3); if (welt !== ich) return; app.classList.remove('echt'); await ende(bewege($('buehne'), [{ opacity: 0 }, { opacity: 1 }], { duration: DAUER * 0.3 })); for (const a of $('buehne').getAnimations()) a.cancel(); }
   await durch; if (welt !== ich) return; if (!nahtlos) return umschalten(ich);
   daheim(ich); pausen();
-}
-/** 2: Ein Wagen desselben Zuges rauscht dicht vorbei, dahinter steht die Startseite. */
-async function vorbeifahren(ich) {
-  const z = ich.z, art = zugart(z.voll, z.mode, { linie: z.linie, q: z.ort }), teile = art.teile.slice(0, 1), laenge = teile[0][1], je = M.h / 3, w = el('div', { id: 'vorbei' });
-  w.innerHTML = zugZeichnen({ ...art, teile, laenge }, lackierung(art, z.betreiber)); w.style.cssText = `width:${laenge * je}px;height:${8 * je}px;top:${M.h - 7.15 * je}px`; app.append(w);
-  const a = bewege(w, [{ transform: `translateX(${-laenge * je}px)` }, { transform: `translateX(${M.w}px)` }], { duration: DAUER, easing: 'cubic-bezier(.45,.2,.55,.8)' });
-  await warte(DAUER / 2); if (welt === ich) umschalten(ich); await ende(a); w.remove();
-}
-/** 3: Das Bild verschwindet im Tunnel, am anderen Ende liegt die Startseite. */
-async function tunneln(ich) {
-  const t = el('div', { id: 'tunnel' }), gross = Math.hypot(M.w, M.h) * 1.25, auf = { width: `${gross}px`, height: `${gross * 1.1}px` }, zu = { width: '0px', height: '0px' }; app.append(t);
-  await ende(bewege(t, [auf, zu], { duration: DAUER * 0.45, easing: 'cubic-bezier(.3,.6,.5,1)' })); if (welt === ich) umschalten(ich); await warte(DAUER * 0.07);
-  await ende(bewege(t, [zu, auf], { duration: DAUER * 0.48, easing: 'cubic-bezier(.6,0,.75,.5)' })); t.remove();
 }
 $('held').onclick = oeffnen; $('warten').querySelector('button').onclick = () => history.back(); addEventListener('popstate', zurueck);
 addEventListener('message', ({ origin, source, data: d }) => { if (origin !== location.origin || !welt || source !== welt.rahmen.contentWindow) return; if (d === 'zu') history.back(); else if (d?.bereit) welt.melden(d); else if (d?.heim !== undefined) welt.heim?.(d.heim); else if (d?.draussen) welt.durch?.(); });
