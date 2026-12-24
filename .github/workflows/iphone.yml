@@ -25,7 +25,7 @@ jobs:
     if: github.ref_type == 'branch'
     needs: kern
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: ios

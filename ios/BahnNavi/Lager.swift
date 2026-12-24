@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 enum Zeitart: String, CaseIterable { case jetzt = "Jetzt", ab = "Abfahrt", an = "Ankunft" }
 enum Bereich: Hashable { case fahren, karte, sammlung }
@@ -21,6 +22,23 @@ enum Ablage {
     }
 }
 
+/// Woraus die App den nächsten Zug rät, dazu die Ersatzbilder. Bleibt auf diesem iPhone, auch nicht im Backup, und lässt sich in der Sammlung vergessen.
+struct Gedaechtnis: Codable, Equatable {
+    struct Stelle: Codable, Equatable { var lat, lon, t: Double }
+    var verlauf: [Merkzettel] = []
+    var ort: Stelle?
+    var tag, nacht: Ortsbild?
+
+    static func lesen(_ datei: URL) -> Gedaechtnis { (try? Data(contentsOf: datei)).flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? Self() }
+    /// Klappt es nicht, merkt sich die App diese Fahrt eben nicht.
+    func schreiben(_ datei: URL) {
+        var ordner = datei.deletingLastPathComponent(), nurHier = URLResourceValues(); nurHier.isExcludedFromBackup = true
+        try? FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
+        guard (try? ordner.setResourceValues(nurHier)) != nil else { return }
+        try? JSONEncoder().encode(self).write(to: datei, options: .atomic)
+    }
+}
+
 /// Alles, was die App weiß: Suche, gedruckte Karte, Sammlung und der Zug im Bild.
 @MainActor @Observable final class Lager {
     var bereich = Bereich.fahren
@@ -36,9 +54,23 @@ enum Ablage {
     private(set) var laedt = false
     private(set) var laedtMehr = false
     private(set) var sammlung: [Karte] = []
-    /// Der gezeichnete Zug und die Fahrkarte, zu der er gehört. Ohne Karte fährt irgendein ICE.
+    /// Der Zug im Kopfbild und die Fahrkarte, zu der er gehört. Ohne `tripId` ist es erst der gewohnte Zug, seine Abfahrt folgt.
     private(set) var zug: Abschnitt?
     private(set) var zugKarte: Karte?
+    /// Der Fahrplandienst hat für den gewohnten Zug nicht geantwortet, der nächste Versuch kommt von selbst
+    private(set) var abfahrtFehlt = false
+    struct Vermutet { let id: String; let t: Double }
+    /// Die App hat diesen Zug selbst ausgesucht, `t` ist die Zeit der Abfrage
+    private(set) var vermutet: Vermutet?
+    private(set) var gemerkt = Gedaechtnis()
+    private var bildTag: UIImage?
+    private var bildNacht: UIImage?
+    /// Standort für die Wahl des Zuges, nur mit Erlaubnis
+    private(set) var ort: Punkt?
+    /// Der Knopf „Standort nutzen“ ist zu sehen, bis man gefragt wurde
+    private(set) var standortFragbar = false
+    @ObservationIgnored private var ortung: Task<Void, Never>?
+    @ObservationIgnored private var wahlNr = 0
     /// Hell und Dunkel folgen der Sonne am Startort, nicht der Geräteeinstellung
     private(set) var nacht = false
     private var zugStand = 0.0
@@ -53,15 +85,39 @@ enum Ablage {
     @ObservationIgnored private var uhrwerk: Task<Void, Never>?
     private var lauf = 0
     private let datei = Beispiel.an ? URL.temporaryDirectory.appending(path: "beispiel.json") : URL.applicationSupportDirectory.appending(path: "sammlung.json")
+    private let gedaechtnis: URL
 
-    init() {
+    /// `gedaechtnis`: andere Datei für Tests
+    init(gedaechtnis: URL? = nil) {
+        self.gedaechtnis = gedaechtnis ?? (Beispiel.frisch ? URL.temporaryDirectory.appending(path: "\(UUID().uuidString)/gemerkt.json") : URL.applicationSupportDirectory.appending(path: "nur-hier/gemerkt.json"))
         von = Self.lesen("von"); nach = Self.lesen("nach"); nurNah = Self.lesen("nurNah") ?? false
         sammlung = Ablage.lesen(datei)
         #if DEBUG
         if Beispiel.an { von = Beispiel.hamm; nach = Beispiel.koeln; sammlung = [] }
         if Beispiel.strecke { von = Beispiel.hamm; von?.id = "51.678,7.808"; nach = Beispiel.koeln; nach?.id = "50.943,6.958"; nurNah = false; sammlung = [] }
+        if Beispiel.ohneNetz { sammlung = [] }
         #endif
         lichtPruefen()
+        gemerkt = Gedaechtnis.lesen(self.gedaechtnis); bildTag = gemerkt.tag?.ui; bildNacht = gemerkt.nacht?.ui
+        #if DEBUG
+        if Beispiel.ohneNetz { gemerkt.verlauf = [Beispiel.s9] }
+        #endif
+    }
+    /// Das Ersatzbild für das jetzige Licht, wenn schon ein Ort zu sehen war
+    var ersatzbild: (Ortsbild, UIImage)? { guard let b = nacht ? gemerkt.nacht : gemerkt.tag, let ui = nacht ? bildNacht : bildTag else { return nil }; return (b, ui) }
+    func bildMerken(_ b: Ortsbild, nacht: Bool) {
+        guard let ui = b.ui else { return }
+        if nacht { gemerkt.nacht = b; bildNacht = ui } else { gemerkt.tag = b; bildTag = ui }
+        gemerkt.schreiben(gedaechtnis)
+    }
+    /// Die Karte liegt fertig gedruckt da
+    func gedruckt(_ k: Karte) {
+        let neu = Kern.merkeFahrt(gemerkt.verlauf, k)
+        if neu != gemerkt.verlauf { gemerkt.verlauf = neu; gemerkt.schreiben(gedaechtnis) }
+    }
+    func vergessen() {
+        ortung?.cancel(); gemerkt = Gedaechtnis(); bildTag = nil; bildNacht = nil; ort = nil
+        try? FileManager.default.removeItem(at: gedaechtnis)
     }
     func lichtPruefen() {
         let n = Beispiel.licht.map { $0 == "nacht" } ?? Kern.istNacht(von)
@@ -73,6 +129,7 @@ enum Ablage {
     private func merken(_ k: String, _ x: some Encodable) { if !Beispiel.an { UserDefaults.standard.set(try? JSONEncoder().encode(x), forKey: k) } }
 
     // MARK: Suche
+    private static let nahverkehr = "REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN,SUBWAY,TRAM,BUS,FERRY"
     func suchen() async {
         guard let von else { meldung = "Wo startest du?"; return }
         guard let nach else { meldung = "Wohin soll es gehen?"; return }
@@ -106,7 +163,7 @@ enum Ablage {
     private func abfragen(_ von: Ort, _ nach: Ort, seite: String? = nil) async throws -> Verbindungen {
         var p = ["fromPlace": von.id, "toPlace": nach.id, "time": (zeitart == .jetzt ? Date.now : zeit).formatted(.iso8601), "numItineraries": "4", "language": "de"]
         if zeitart == .an { p["arriveBy"] = "true" }
-        if nurNah { p["transitModes"] = "REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN,SUBWAY,TRAM,BUS,FERRY" }
+        if nurNah { p["transitModes"] = Self.nahverkehr }
         if let seite { p["pageCursor"] = seite }
         return try await Kern.ruf("verbindungen", Dienst.hole("v6/plan", p), Kern.json(von), Kern.json(nach), Kern.json(jetzt))
     }
@@ -116,7 +173,7 @@ enum Ablage {
         guard let k, !offen, karte != nil, karte?.id != k.id else { return }
         uhrwerk = Task { do { try await Task.sleep(for: .seconds(0.65)); zeigen(k) } catch {} }
     }
-    func zeigen(_ k: Karte) { uhrwerk?.cancel(); if offen { spaeterZeigen = k; return }; karte = k; meldung = nil; zugSetzen(Kern.zugDerKarte(k), k) }
+    func zeigen(_ k: Karte) { uhrwerk?.cancel(); if offen { spaeterZeigen = k; return }; karte = k; meldung = nil; zugDrucken(k) }
     func schliessen() { uhrwerk?.cancel(); karte = nil; lauf += 1; laedt = false }
     func nochmal(_ k: Karte) async { von = k.von; nach = k.nach; zeitart = .jetzt; karte = nil; bereich = .fahren; await suchen() }
 
@@ -133,22 +190,76 @@ enum Ablage {
     }
 
     // MARK: Zug im Bild
-    private func zugSetzen(_ z: Abschnitt?, _ k: Karte?) { guard let z else { return }; zug = z; zugKarte = k; zugStand = jetzt }
+    private func zugSetzen(_ z: Abschnitt?, _ k: Karte?) { guard let z else { return }; zug = z; zugKarte = k; zugStand = jetzt; if z.tripId != nil { abfahrtFehlt = false } }
+    private func zugDrucken(_ k: Karte) { guard let z = Kern.zugDerKarte(k) else { return }; wahlNr += 1; vermutet = nil; zugSetzen(z, k) }
     /// Ist man ausgestiegen, zeigt das Kopfbild den nächsten Zug der Route.
     func umsteigen() {
-        guard !offen, let k = zugKarte, let z = Kern.zugDerKarte(k), z.tripId != zug?.tripId else { return }
+        guard !offen, vermutet == nil, let k = zugKarte, let z = Kern.zugDerKarte(k), z.tripId != zug?.tripId else { return }
         zugSetzen(z, k)
     }
-    /// Erst die nächste gespeicherte Fahrt, egal wie weit sie weg ist, sonst ein ICE, der gerade wirklich unterwegs ist.
+    /// Alle 20 Sekunden: Ist der vermutete Zug weg oder kam noch keiner, rückt der nächste nach.
+    func nachruecken() async {
+        umsteigen()
+        if vermutet != nil || zug == nil, (zug?.ab ?? 0) <= jetzt - 60_000 { await zugWaehlen() }
+    }
+    /// Der Zug, den man wahrscheinlich als Nächstes nimmt (naechster.js). Weiß die App nichts, ist es ein ICE, der gerade wirklich unterwegs ist. Ablauf wie zugWaehlen in start.js.
     func zugWaehlen() async {
         guard !offen else { return }
-        let t = jetzt
-        if let karte { return zugSetzen(Kern.zugDerKarte(karte), karte) }
-        if let nah = sammlung.filter({ $0.an > t }).min(by: { $0.ab < $1.ab }), let z = Kern.zugDerKarte(nah) { return zugSetzen(z, nah) }
-        if zug != nil, zugKarte == nil, t - zugStand < 300_000 { return }
+        if let karte { return zugDrucken(karte) }
+        wahlNr += 1
+        let t = jetzt, nr = wahlNr, w = Kern.naechster(sammlung, gemerkt.verlauf, ort, t)
+        func gilt() -> Bool { nr == wahlNr && karte == nil && !offen && !Task.isCancelled }
+        if let k = w.karte, let z = Kern.zugDerKarte(k) { vermutet = nil; return zugSetzen(z, k) }
+        if let s = w.strecke {
+            let id = "\(s.von.name)|\(s.nach.name)"
+            if let v = vermutet, v.id == id, (zug?.ab ?? 0) > t, t - v.t < 120_000 { return }
+            if var z = s.zug, zug?.tripId == nil {
+                if vermutet?.id != id { abfahrtFehlt = false }
+                vermutet = Vermutet(id: id, t: 0); z.von = s.von.name; zugSetzen(z, nil)
+            }
+            do {
+                var p = ["fromPlace": s.von.id, "toPlace": s.nach.id, "time": datum(t).formatted(.iso8601), "numItineraries": "4", "language": "de"]
+                if nurNah { p["transitModes"] = Self.nahverkehr }
+                let a: Gewohnt? = try await Kern.ruf("gewohnt", Dienst.hole("v6/plan", p), Kern.json(s), Kern.json(t))
+                guard gilt() else { return }
+                if let a { vermutet = Vermutet(id: id, t: t); return zugSetzen(a.zug, a.karte) }
+            } catch {
+                guard gilt() else { return }
+                if let zug, zug.tripId == nil { abfahrtFehlt = true; return } // der gewohnte Zug bleibt stehen
+            }
+        }
+        if let ort {
+            // Auf drei Nachkommastellen gerundet, der genaue Standort bleibt hier
+            let p = ["center": String(format: "%.3f,%.3f", ort.lat, ort.lon), "radius": "1500", "n": "30", "mode": "HIGHSPEED_RAIL,LONG_DISTANCE,REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN", "time": datum(t).formatted(.iso8601), "language": "de"]
+            let z = try? await Kern.ruf("inDerNaehe", Dienst.hole("v6/stoptimes", p), Kern.json(t)) as Abschnitt?
+            guard gilt() else { return }
+            if let z { vermutet = Vermutet(id: z.von ?? "", t: t); return zugSetzen(z, nil) }
+        }
+        if zug?.tripId != nil, zugKarte == nil, vermutet == nil, t - zugStand < 300_000 { return }
         let p = ["zoom": "7", "min": "50.2,6.4", "max": "53,11.5", "startTime": datum(t).formatted(.iso8601), "endTime": datum(t + 60000).formatted(.iso8601), "precision": "5"]
-        guard let text = try? await Dienst.hole("v6/map/trips", p), karte == nil, !offen else { return }
-        let z: Abschnitt? = try? Kern.ruf("laufend", text, Kern.json(t))
-        zugSetzen(z, nil)
+        guard let text = try? await Dienst.hole("v6/map/trips", p), gilt(), let z = (try? Kern.ruf("laufend", text, Kern.json(t)) as Abschnitt?) ?? nil else { return }
+        vermutet = nil; zugSetzen(z, nil)
+    }
+    /// Ist der Standort schon erlaubt, gilt sofort der letzte, der neue folgt. Gefragt wird nur auf Knopfdruck.
+    func standort(fragen: Bool = false) {
+        let recht = Dienst.standortRecht, erlaubt = recht == .authorizedWhenInUse || recht == .authorizedAlways
+        standortFragbar = recht == .notDetermined
+        if !erlaubt { ort = nil }
+        guard erlaubt || fragen else { return }
+        if ort == nil, erlaubt, let alt = gemerkt.ort, jetzt - alt.t < 43_200_000 { ort = Punkt(lat: alt.lat, lon: alt.lon) }
+        ortung?.cancel()
+        ortung = Task {
+            do {
+                let o = try await Dienst.standort()
+                try Task.checkCancellation()
+                await ortSetzen(Punkt(lat: o.lat, lon: o.lon))
+            } catch { if fragen, !Task.isCancelled, !(error is CancellationError) { meldung = error.localizedDescription } }
+            if !Task.isCancelled { standortFragbar = Dienst.standortRecht == .notDetermined }
+        }
+    }
+    func ortSetzen(_ neu: Punkt) async {
+        let war = ort
+        ort = neu; gemerkt.ort = .init(lat: neu.lat, lon: neu.lon, t: jetzt); gemerkt.schreiben(gedaechtnis)
+        if war.map({ hypot($0.lat - neu.lat, $0.lon - neu.lon) > 0.008 }) ?? true { await zugWaehlen() }
     }
 }

@@ -9,12 +9,6 @@ import XCTest
         let v: Verbindungen = try Kern.ruf("verbindungen", roh, Kern.json(Beispiel.hamm), Kern.json(Beispiel.koeln), Kern.json(jetzt))
         return v.karten
     }
-    func testZeichnung() {
-        XCTAssertGreaterThan(Zeichnung.zug(nil)?.laenge ?? 0, 100)
-        func farben(_ s: String, _ lat: Double, _ lon: Double) -> [Color] { Zeichnung.zug(Abschnitt(voll: s, mode: "SUBURBAN", ort: Punkt(lat: lat, lon: lon)))?.bunde.flatMap(\.formen).compactMap(\.farbe) ?? [] }
-        XCTAssertTrue(farben("S1", 51.45, 7).contains(Color(0x3DA932)), "Rhein-Ruhr grün"); XCTAssertTrue(farben("S7", 52.52, 13.4).contains(Color(0xE2C384)), "Berlin ocker")
-        XCTAssertNil(Zeichnung.farbe("w"))
-    }
     func testKarteUndWeg() async throws {
         let k = try await karten()
         XCTAssertEqual(k.count, 4); XCTAssertEqual(k[0].spaetAb, 7); XCTAssertEqual(k[0].fahrten.first?.gleisAb, "10")
@@ -78,6 +72,26 @@ import XCTest
             if let d = try datei(n) { XCTAssertTrue(d.path().contains("/web/"), n); XCTAssertFalse(FileManager.default.fileExists(atPath: d.path()), n) }
         }
     }
+    /// Ohne eigene Fahrten in Bottrop die S9, obwohl der RE14 früher fährt. Eine gewohnte Strecke geht vor, und alles lässt sich vergessen.
+    func testDerNaechsteZug() async throws {
+        let ordner = URL.temporaryDirectory.appending(path: UUID().uuidString), datei = ordner.appending(path: "gemerkt.json")
+        let lager = Lager(gedaechtnis: datei)
+        await lager.zugWaehlen(); XCTAssertEqual(lager.zug?.name, "ICE 241", "ohne Wissen ein laufender ICE"); XCTAssertNil(lager.vermutet)
+        await lager.ortSetzen(Punkt(lat: 51.5123, lon: 6.9412)); XCTAssertEqual(lager.zug?.tripId, "S9 11"); XCTAssertNil(lager.zugKarte); XCTAssertEqual(lager.zug?.von, "Bottrop Hbf")
+        let k = try await karten()[0]
+        lager.gedruckt(k); lager.gedruckt(k); XCTAssertEqual(lager.gemerkt.verlauf.count, 1)
+        XCTAssertEqual(Gedaechtnis.lesen(datei), lager.gemerkt)
+        XCTAssertEqual(try ordner.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true, "nicht im Backup")
+        let neu = Lager(gedaechtnis: datei)
+        await neu.zugWaehlen(); XCTAssertEqual(neu.zug?.name, "IC 2442"); XCTAssertNotNil(neu.vermutet); XCTAssertNotNil(neu.zugKarte); XCTAssertFalse(neu.abfahrtFehlt)
+        await neu.suchen(); XCTAssertNil(neu.vermutet, "selbst gesucht ist nicht vermutet")
+        neu.vergessen(); XCTAssertEqual(neu.gemerkt, Gedaechtnis()); XCTAssertFalse(FileManager.default.fileExists(atPath: datei.path()))
+    }
+    func testErsatzbild() throws {
+        for n in [false, true] { XCTAssertEqual(try XCTUnwrap(Ortsbild.mitgeliefert(nacht: n)).size.width, 1680) }
+        let punkt = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 2)).image { _ in }.jpegData(compressionQuality: 0.8)!
+        XCTAssertNotNil(Ortsbild(bild: "data:image/jpeg;base64,\(punkt.base64EncodedString())", je: 1, b: 4).ui); XCTAssertNil(Ortsbild(bild: "kaputt", je: 1, b: 4).ui)
+    }
     private func warte(_ was: String, _ bis: () async throws -> Bool) async throws {
         for _ in 0..<450 { if try await bis() { return }; try await Task.sleep(for: .milliseconds(200)) }
         XCTFail(was)
@@ -110,11 +124,11 @@ import XCTest
         try await warte("wieder da") { try await js(w, "return !document.hidden && window.marke === 7") as? Bool == true }
         XCTAssertTrue(netz(fenster) === w)
     }
-    /// Hüllseite, Rahmen und App reden miteinander: Eine Fahrt, die es nicht gibt, öffnet trotzdem, sagt was los ist, und der Rückweg führt zur Zeichnung.
+    /// Hüllseite, Rahmen und App reden miteinander: Eine Fahrt, die es nicht gibt, öffnet trotzdem, sagt was los ist, und der Rückweg führt zum Kopfbild. Der Zug ist das 3D-Modell, nicht die Zeichnung.
     func testSzeneOeffnetUndKommtZurueck() async throws {
         let szene = Szene()
         szene.mass = Szene.Mass(w: 393, h: 852, e: 1.25, ruhe: 293, oben: 59, unten: 34, nacht: false)
-        szene.zeigen(Abschnitt(name: "ICE 1", tripId: "gibt-es-nicht"), nil, sparen: true, erster: true); szene.angekommen()
+        szene.zeigen(Abschnitt(name: "ICE 1", tripId: "gibt-es-nicht"), nil, sparen: true)
         let seite = try XCTUnwrap(szene.seite), rahmen = "return document.querySelectorAll('iframe').length"
         let fenster = UIWindow(windowScene: try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene))
         fenster.rootViewController = UIHostingController(rootView: NetzAnsicht(seite: seite)); fenster.makeKeyAndVisible()
@@ -122,19 +136,23 @@ import XCTest
         try await warte("Hüllseite") { try await js(seite.ansicht, "return !!window.huelle") as? Bool == true }
         let vorher = try await js(seite.ansicht, rahmen) as? Int
         XCTAssertEqual(vorher, 0, "im Datensparmodus lädt noch nichts")
+        try await warte("Modell") { try await js(seite.ansicht, "return !!document.querySelector('#zug .modell canvas') && document.body.classList.contains('da')") as? Bool == true }
+        // Der Himmel im Ersatzbild ist durchsichtig, die Häuser nicht: Sonne und Mond bleiben zu sehen
+        let sicht = try await js(seite.ansicht, "const c = document.querySelector('#fueller canvas'), z = c.getContext('2d'), a = (x, y) => z.getImageData(x, y, 1, 1).data[3]; return [a(700, 5), a(700, c.height - 100)].join()") as? String
+        XCTAssertEqual(sicht, "0,255")
         szene.oeffnen(); XCTAssertTrue(szene.offen)
         try await warte("offen") { szene.stufe == .frei }
         let offen = try await js(seite.ansicht, rahmen) as? Int
-        XCTAssertEqual(offen, 1); XCTAssertFalse(szene.zugDa)
+        XCTAssertEqual(offen, 1)
         szene.zurueck()
         try await warte("zurück") { szene.stufe == .zu && !szene.offen }
-        XCTAssertTrue(szene.zugDa)
-        szene.weg(); XCTAssertNil(szene.seite)
-        szene.wieder(); XCTAssertNotNil(szene.seite)
-        szene.weg()
+        szene.reiter(false)
+        try await warte("anderer Reiter") { try await js(seite.ansicht, rahmen) as? Int == 0 }
+        let zug = try await js(seite.ansicht, "return !!document.querySelector('#zug .modell')") as? Bool
+        XCTAssertEqual(zug, true, "der Zug bleibt stehen")
     }
     /// Die 3D-Karte und die Live-Hilfe müssen im Paket liegen
     func testWebseitenSindDabei() {
-        for n in ["karte.html", "karte.js", "routen.js", "routennetz.js", "teile.js", "welt.html", "welt.js", "index.html", "app.js", "stil.css", "kern.js", "vorrat.js", "route.js", "sbahn.js", "bahnrand.js", "huelle.html", "huelle.js", "bilder/welt-karte.webp"] { XCTAssertNotNil(Bundle.main.url(forResource: n, withExtension: nil, subdirectory: "web"), n) }
+        for n in ["karte.html", "karte.js", "routen.js", "routennetz.js", "teile.js", "welt.html", "welt.js", "index.html", "app.js", "stil.css", "kern.js", "vorrat.js", "route.js", "sbahn.js", "bahnrand.js", "huelle.html", "huelle.js", "zugmodell.js", "zuege3d.js", "bilder/welt-karte.webp", "bilder/ort-tag.webp", "bilder/ort-nacht.webp"] { XCTAssertNotNil(Bundle.main.url(forResource: n, withExtension: nil, subdirectory: "web"), n) }
     }
 }

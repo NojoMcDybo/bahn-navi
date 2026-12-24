@@ -1,9 +1,9 @@
 // Was die iPhone-App vom gemeinsamen Rechenkern braucht. Läuft in JavaScriptCore, also ohne Browser und ohne Netz.
 import { minuten, ortsname as ohneBahnhof, kurz, UMSTIEG_MIN, zugName, sonnenhoehe } from '../../kern.js';
 import { karteAus, stapel, sammeln, summe, zustand, zugDerKarte } from '../../fahrkarte.js';
-import { zugart, lackierung, zugZeichnen } from '../../sbahn.js';
+import { merkzettel, merkeFahrt, naechster, umgebung } from '../../naechster.js';
 
-export { stapel, sammeln, summe, zustand, zugDerKarte, minuten };
+export { stapel, sammeln, summe, zustand, zugDerKarte, minuten, merkzettel, merkeFahrt, naechster };
 
 /** Stuttgart heißt in den Daten nur „Hauptbahnhof“, dann bleibt der Name stehen. */
 export const ortsname = (n) => ohneBahnhof(n) || n;
@@ -32,6 +32,14 @@ export function laufend(zuege, jetzt) {
   return { tripId: x.trips[0].tripId, voll, name: kurz(voll), mode: x.mode, linie: x.trips[0].routeShortName ?? '', betreiber: '', ort: { lat: x.from.lat, lon: x.from.lon }, naechster: ortsname(x.to.name) };
 }
 
+// ---------- Dein nächster Zug, Ablauf wie zugWaehlen in start.js ----------
+/** Antwort auf die Suche nach der gewohnten Strecke -> { zug, karte }: am liebsten der gewohnte Zug, sonst die nächste Abfahrt. */
+export function gewohnt(antwort, { von, nach, zug }, jetzt) {
+  const alle = verbindungen(antwort, von, nach, jetzt).karten.map((karte) => ({ zug: zugDerKarte(karte, jetzt), karte })).filter((x) => x.zug?.ab > jetzt);
+  return alle.find((x) => x.zug.name === zug?.name) ?? alle[0] ?? null;
+}
+export const inDerNaehe = (antwort, jetzt) => umgebung(antwort.stopTimes ?? [], jetzt);
+
 // ---------- Fahrkarte ----------
 /** Zeilen des Wegs in der Reihenfolge, in der sie auf der Karte stehen. */
 export function weg(k) {
@@ -47,60 +55,4 @@ export function weg(k) {
   }
   if (fuss) wechsel(`${fuss} min zu Fuß zum Ziel`);
   return { zeilen: aus, echtzeit: f.every((a) => a.live) ? 'mit Echtzeit' : f.some((a) => a.live) ? 'teils Fahrplan' : 'nur Fahrplan' };
-}
-
-// ---------- Zeichnung: SVG-Texte in einfache Formen für SwiftUI auflösen ----------
-const KREIS = 0.5522847498;
-/** Pfadtext in absolute Befehle M, L, Q, C, Z. Kann nur, was zeichnung.js benutzt (M L H V Q Z, groß und klein). */
-function pfad(d) {
-  const o = [], p = []; let x = 0, y = 0, sx = 0, sy = 0, b = '';
-  const t = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)/g) ?? [], zahl = (s) => { const n = Number(s); if (s === undefined || Number.isNaN(n)) throw new Error(`Pfad: ${d.slice(0, 60)}`); return n; };
-  for (let i = 0; i < t.length;) {
-    if (/[a-zA-Z]/.test(t[i])) b = t[i++];
-    const g = b.toUpperCase(), rel = b !== g, rx = rel ? x : 0, ry = rel ? y : 0;
-    if (g === 'Z') { o.push('Z'); x = sx; y = sy; continue; }
-    if (g === 'H') x = rx + zahl(t[i++]); else if (g === 'V') y = ry + zahl(t[i++]);
-    else if (g === 'Q') { p.push(rx + zahl(t[i++]), ry + zahl(t[i++])); x = rx + zahl(t[i++]); y = ry + zahl(t[i++]); }
-    else if (g === 'M' || g === 'L') { x = rx + zahl(t[i++]); y = ry + zahl(t[i++]); }
-    else throw new Error(`Pfadbefehl ${b}`);
-    p.push(x, y); o.push(g === 'M' || g === 'Q' ? g : 'L');
-    if (g === 'M') { sx = x; sy = y; b = rel ? 'l' : 'L'; }
-  }
-  return { o: o.join(''), p };
-}
-function ellipse(x, y, a, b) {
-  const u = a * KREIS, v = b * KREIS;
-  return { o: 'MCCCCZ', p: [x + a, y, x + a, y + v, x + u, y + b, x, y + b, x - u, y + b, x - a, y + v, x - a, y, x - a, y - v, x - u, y - b, x, y - b, x + u, y - b, x + a, y - v, x + a, y] };
-}
-function kasten(x, y, b, h, r) {
-  if (!r) return { o: 'MLLLZ', p: [x, y, x + b, y, x + b, y + h, x, y + h] };
-  const q = Math.min(r, b / 2, h / 2);
-  return { o: 'MLQLQLQLQZ', p: [x + q, y, x + b - q, y, x + b, y, x + b, y + q, x + b, y + h - q, x + b, y + h, x + b - q, y + h, x + q, y + h, x, y + h, x, y + h - q, x, y + q, x, y, x + q, y] };
-}
-/** SVG -> Gruppen [{ schnitt, teile: [{ k, o, p }] }]. `k` ist die Klasse aus grund.css oder eine feste Farbe wie „#3da932“. */
-export function flach(svg) {
-  const gruppen = [], stapel = [{ m: [1, 0, 0, 1, 0, 0], schnitt: null }], schnitte = {}; let inSchnitt = null;
-  const mal = ([a, b, c, d, e, f], [g, h, i, j, k, l]) => [a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f];
-  const wandel = (s) => { if (!s) return [1, 0, 0, 1, 0, 0]; const [, art, w] = s.match(/^(\w+)\(([^)]*)\)$/), n = w.split(/[ ,]+/).map(Number); if (art !== 'translate') throw new Error(`Wandlung ${art}`); return [1, 0, 0, 1, n[0], n[1] ?? 0]; };
-  const punkte = ({ o, p }, [a, b, c, d, e, f]) => { const q = []; for (let i = 0; i < p.length; i += 2) q.push(Math.round((a * p[i] + c * p[i + 1] + e) * 100) / 100, Math.round((b * p[i] + d * p[i + 1] + f) * 100) / 100); return { o, p: q }; };
-  for (const [, zu, name, attr, leer] of svg.matchAll(/<(\/?)([\w]+)((?:\s+[\w-]+="[^"]*")*)\s*(\/?)>/g)) {
-    if (name === 'svg') continue;
-    if (name === 'clipPath') { inSchnitt = zu ? null : attr.match(/id="([^"]+)"/)[1]; continue; }
-    if (zu) { if (name === 'g') stapel.pop(); continue; }
-    const a = Object.fromEntries([...attr.matchAll(/([\w-]+)="([^"]*)"/g)].map((x) => [x[1], x[2]])), z = (k) => Number(a[k] ?? 0), oben = stapel.at(-1), m = mal(oben.m, wandel(a.transform));
-    if (name === 'g') { const s = a['clip-path']?.match(/#([^)]+)/)[1]; stapel.push({ m, schnitt: s ? schnitte[s] : oben.schnitt }); if (leer) stapel.pop(); continue; }
-    const f = name === 'path' ? pfad(a.d) : name === 'rect' ? kasten(z('x'), z('y'), z('width'), z('height'), z('rx')) : name === 'circle' ? ellipse(z('cx'), z('cy'), z('r'), z('r'))
-      : name === 'polygon' ? { o: '', p: a.points.split(/[ ,]+/).map(Number) } : null;
-    if (!f) throw new Error(`Form ${name}`);
-    if (name === 'polygon') f.o = `M${'L'.repeat(f.p.length / 2 - 1)}Z`;
-    const g = punkte(f, m);
-    if (inSchnitt) { schnitte[inSchnitt] = g; continue; }
-    const letzte = gruppen.at(-1), ziel = letzte && letzte.schnitt === oben.schnitt ? letzte : (gruppen.push({ schnitt: oben.schnitt, teile: [] }), gruppen.at(-1));
-    ziel.teile.push({ k: a.class ?? a.style.match(/fill:(#[0-9a-f]{6})/)[1], ...g });
-  }
-  return gruppen;
-}
-export function zugBild(z) {
-  const art = zugart(z?.voll ?? 'ICE', z?.mode ?? 'HIGHSPEED_RAIL', { linie: z?.linie, q: z?.ort, betreiber: z?.betreiber });
-  return { laenge: art.laenge, gruppen: flach(zugZeichnen(art, lackierung(art, z?.betreiber))) };
 }
