@@ -85,7 +85,7 @@ function anpassen(m, art, roll = FEST) {
       .replace('#include <project_vertex>', `#include <project_vertex>\nvec4 wp=vec4(transformed,1.0);\n#ifdef USE_INSTANCING\nwp=instanceMatrix*wp;\n#endif\nlok=wp.xz; welt=(modelMatrix*wp).xyz; ${art === 'rand' || art === 'tafel' ? 'if(skizze>0.5){ vec4 hv=projectionMatrix*vec4(mvPosition.xy,mvPosition.z>-weg-2.6?-weg-2.6+(mvPosition.z+weg+2.6)*0.05:mvPosition.z,1.0); gl_Position.z=hv.z/hv.w*gl_Position.w; }' : ''} fu=${art === 'haus' || art === 'rand' ? 'uv' : 'vec2(-1.0)'}; hz=${art === 'haus' ? 'fract(sin(dot(floor(fuss),vec2(12.9898,78.233)))*43758.5453)' : art === 'baum' ? 'fract(sin(dot(floor(instanceMatrix[3].xz),vec2(12.9898,78.233)))*43758.5453)' : '0.0'}; mt=${art === 'haus' || art === 'baum' ? '-(viewMatrix*vec4(mi.x,0.0,mi.y,1.0)).z' : '-(viewMatrix*vec4(welt,1.0)).z'};`);
     if (art === 'tiefe') return;
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 welt; varying vec2 lok; varying vec2 fu; varying float hz; varying float mt; uniform vec3 hg,sk[8]; uniform float R,nacht,lampe,teppich,glas,skizze,weg,zugm;
+varying vec3 welt; varying vec2 lok; varying vec2 fu; varying float hz; varying float mt; uniform vec3 hg,sk[8]; uniform float R,nacht,lampe,teppich,glas,skizze,weg,zugm,auf;
 ${FERNE}
 float zu(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${art === 'boden' ? 'if(teppich>0.0){ for(int i=0;i<2;i++){ vec2 fl=lok*(i==0?0.42:2.1); float fb=length(fwidth(fl)),wb=smoothstep(0.02,0.12,fb)*(1.0-smoothstep(0.35,0.9,fb)); diffuseColor.rgb*=mix(1.0,0.88+0.14*sin(fl.x*3.1416)*sin(fl.y*3.1416)+0.12*zu(floor(fl)),wb); } }' : ''}`)
@@ -114,7 +114,7 @@ const HIMMEL = { tag: '#ffffff', nacht: '#141416' };
 for (const x of Object.values(SKIZZE)) x.forEach((f, i) => { x[i] = new THREE.Color(f); }); for (const k in HIMMEL) HIMMEL[k] = new THREE.Color(HIMMEL[k]);
 const FERNE = 'vec3 ferne(float d){ return mix(mix(mix(sk[0],sk[1],smoothstep(20.0,150.0,d)),sk[2],smoothstep(130.0,420.0,d)),sk[3],smoothstep(380.0,900.0,d)); }';
 const STRICH = {
-  boden: 'vec3 g=diffuseColor.rgb; z=tf<45.0?sk[1]:tf<190.0?sk[2]:sk[3]; z=mix(z,hg,smoothstep(0.12,0.3,g.b-g.r)*0.85); boden=1.0;', saum: 'z=ferne(tf+120.0);', schiene: 'z=sk[0];', spur: 'z=sk[0];',
+  boden: 'vec3 g=diffuseColor.rgb; z=tf<45.0?sk[1]:tf<190.0?sk[2]:sk[3]; z=mix(z,hg,smoothstep(0.12,0.3,g.b-g.r)*0.85); if(tf>=auf*auf*2500.0&&auf<1.0) z=hg; boden=1.0;', saum: 'z=ferne(tf+120.0);', schiene: 'z=sk[0];', spur: 'z=sk[0];',
   baum: 'z=ferne(tf)*(0.92+0.16*hz);',
   haus: 'bool da=fu.x<0.0; if(fu.x>500.0||fu.x<-2.0){ marke=1.0; tf=min(tf,110.0); } float rot=step(0.74,hz); z=da?mix(mix(sk[4],ferne(tf),smoothstep(60.0,320.0,tf)),sk[6],rot*(1.0-smoothstep(250.0,900.0,tf))):ferne(tf+130.0*(1.0-marke)); z=mix(z,sk[5],fg*(1.0-smoothstep(120.0,400.0,tf)));',
   rand: 'z=fu.x<-2.0?outgoingLight:mix(sk[7],sk[1],smoothstep(4.0,60.0,tf));', tafel: 'z=diffuseColor.rgb;', // Masten und Drähte grau und immer hinter dem Zug, Signale und Tafeln behalten ihre Farben
@@ -157,6 +157,14 @@ function gebraucht() {
 }
 /** Bis das Bild zum ersten Mal steht, wartet niemand auf flüssige Bewegung, da darf alles am Stück gebaut werden. */
 const erstesMal = () => !!BILD?.seite && !BILD.gemeldet && !BILD.stand;
+/** Im Kopfbild kommt die Oberleitung vor dem Boden und den Häusern: Sie braucht nur die Daten der Karte, keine fertige Kachel. */
+const drahtZuerst = () => erstesMal() && W.ernst && !weit() && !ich.strasse;
+const blickfeld = new THREE.Frustum(), kasten = new THREE.Box3();
+/** Ob eine Kachel von der Seite aus zu sehen ist. Weiter weg geht in der Zeichnung alles im Himmel auf. */
+function imBild(x) {
+  const [a, b, s] = lage(x), fern = Math.hypot(Math.max(a, 0, -a - s), Math.max(b, 0, -b - s)); if (fern > U.R.value * 0.5) return false;
+  kasten.min.set(a, 0, b); kasten.max.set(a + s, 40, b + s); return blickfeld.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(kam.projectionMatrix, kam.matrixWorldInverse)).intersectsBox(kasten);
+}
 /** Einen gemalten Streifen in die Bodentextur laden. */
 function auftragen(ziel, { streifen, y, anfang, ende }) {
   if (anfang) { ziel.needsUpdate = true; r.initTexture(ziel); }
@@ -170,15 +178,15 @@ function kachelnPflegen(jetzt, dt) {
     kachelDaten(stufe, i, j, S).then((q) => { x.d = q; kartenfehler = false; }, (e) => { console.warn('Karte nicht geladen', e); kartenfehler = true; x.wartet = performance.now() + 5000; });
   }
   // immer nur an einer Kachel bauen, die nächste zuerst, und in kleinen Schritten, damit kein Bild ausfällt
-  let offen = null, fertig = true;
-  for (const k of da.keys()) { const x = kacheln.get(k); if (x.g) continue; fertig = false; if (x.d && !(offen && da.get(`${stufe}/${offen.i}/${offen.j}`).d <= da.get(k).d)) offen = x; }
+  let offen = null, fertig = true; const rang = (x) => da.get(`${stufe}/${x.i}/${x.j}`).d + (erstesMal() && !imBild(x) ? 1e5 : 0);
+  for (const k of da.keys()) { const x = kacheln.get(k); if (x.g) continue; fertig = false; if (x.d && !(offen && rang(offen) <= rang(x))) offen = x; }
   if (offen && !(BILD?.flug && [...kacheln.values()].some((a) => a.z === stufe && a.g))) { // eine Kachel zu bauen dauert zu lang für ein Bild, beim Schwenk wartet das
-    const t0 = performance.now(), da0 = [...kacheln.values()].filter((a) => a.g), eilig = !da0.some((a) => a.z === stufe) || erstesMal(), zeitraum = eilig ? Infinity : da0.some((a) => a.z !== stufe) ? 12 : 4; // Millisekunden je Bild: am Anfang so schnell es geht, während der Fahrt unauffällig
+    const t0 = performance.now(), da0 = [...kacheln.values()].filter((a) => a.g), eilig = !da0.some((a) => a.z === stufe) || erstesMal(), zeitraum = drahtZuerst() ? Math.max(jetzt - BILD.gleis > 700 ? 24 : 6, dt * 500) : eilig ? Infinity : da0.some((a) => a.z !== stufe) ? 12 : 4; // Millisekunden je Bild: am Anfang so schnell es geht (kommen wenige Bilder, darf jedes länger dauern), während der Fahrt unauffällig
     if (!offen.werk) {
       const [x, y] = [(offen.i + 0.5) * S - fokus[0], (offen.j + 0.5) * S - fokus[1]], laengs = Math.abs(y) > Math.abs(x), grob = matchMedia('(pointer: coarse)').matches;
       offen.roll.value.set(laengs ? 1 : 0, (laengs ? y : x) < 0 ? -1 : 1, 0, S); // vom Zug weg ausrollen
       if (RUHIG.matches || BILD?.still || [...kacheln.values()].some((a) => a.z !== stufe && a.g && ueberlappt(lage(a), lage(offen)))) offen.roll.value.z = 1e6; // ersetzt nur eine andere Stufe
-      offen.werk = kachelBauen(offen.d, { farben: W.farben, S, W: weit() ? (grob ? 1024 : 1536) : grob ? 1536 : 2048, z: stufe, saat: offen.i * 7919 + offen.j, haus3d: W.haus3d, schienen3d: W.schienen3d, teppich: W.teppich, laengs, ernst: W.ernst, spur: W.spur, spurrand: W.spurrand, routen: routenIn(offen.i, offen.j), teile: eilig ? 1 : 16 }, stoffe(offen.roll));
+      offen.werk = kachelBauen(offen.d, { farben: W.farben, S, W: weit() ? (grob ? 1024 : 1536) : grob ? 1536 : 2048, z: stufe, saat: offen.i * 7919 + offen.j, haus3d: W.haus3d, schienen3d: W.schienen3d, teppich: W.teppich, laengs, ernst: W.ernst, spur: W.spur, spurrand: W.spurrand, routen: routenIn(offen.i, offen.j), teile: eilig && !drahtZuerst() ? 1 : 16 }, stoffe(offen.roll));
     }
     do { const { done, value } = offen.werk.next(); if (done) offen.g = value; else if (value) auftragen((offen.bild = value.ziel), value); } while (!offen.g && performance.now() - t0 < zeitraum);
     bau = Math.max(bau, performance.now() - t0);
@@ -278,7 +286,7 @@ function randPflegen() {
   if (an) for (let i = Math.max(0, Math.floor((m - 700) / ABSCHNITT)); i * ABSCHNITT < Math.min(m + 1100, ich.str.laenge); i++) da.add(i);
   for (const [i, x] of rand) { if (x.str !== ich.str || (an && !da.has(i))) randWeg(i); else x.g.visible = an; }
   if (!BILD?.flug || !rand.size) for (const i of da) { const x = rand.get(i); if (x?.dinge) continue; if (x) dingeBauen(i, x); else drahtBauen(i); if ((x ? x.dinge : rand.has(i)) && !erstesMal()) break; } // ein Abschnitt je Bild
-  for (const x of rand.values()) { x.g.position.set(x.o[0] - fokus[0], 0, x.o[1] - fokus[1]); x.g.scale.y = massstab()[1] * Math.max(0.001, weich(U.auf.value, 0, 0.4)); }
+  for (const x of rand.values()) { x.g.position.set(x.o[0] - fokus[0], 0, x.o[1] - fokus[1]); x.g.scale.y = massstab()[1] * Math.max(0.001, weich(BILD?.draht ?? 1, 0, 1)); }
 }
 
 // ---------- Züge ----------
@@ -393,7 +401,7 @@ function zugSetzen(z, str, m, dt) {
     const o = orte[i], frei = (q) => q.l && !q.l.tief;
     k.position.set(o.x - fokus[0], hoch, o.y - fokus[1]); k.rotation.y = -o.w; k.scale.set(mx, my, mz); for (const t of k.userData.spielzeug) t.visible = !W.ernst;
     Object.assign(k.userData, { w: o.w, kasten: o });
-    k.visible = da && (z.eigen || str.frei || !!(frei(o.a) && frei(o.e))); // andere Züge nur dort, wo auch ein Gleis liegt, und nicht im Tunnel
+    k.visible = da && !(z.eigen && BILD?.leer) && (z.eigen || str.frei || !!(frei(o.a) && frei(o.e))); // andere Züge nur dort, wo auch ein Gleis liegt, und nicht im Tunnel
   });
   const mitte = reihe[reihe.length >> 1]; zeichenSetzen(z, mitte, dt);
   const ab = reihe[0].position, zu = (von, nach) => von + (nach - von) * z.uebergang; z.schild.position = { x: zu(ab.x, mitte.position.x), y: zu(4 * my + 2, z.spitze ?? 0), z: zu(ab.z, mitte.position.z) };
@@ -675,7 +683,7 @@ for (const n of ['pointerup', 'pointercancel']) bild.addEventListener(n, (e) => 
 bild.addEventListener('wheel', (e) => { e.preventDefault(); zoomen(Math.exp(e.deltaY * 0.001)); }, { passive: false });
 // Übergabe aus der Startseite: Der Zug steht zuerst genau von der Seite im Bild, an derselben Stelle und so groß wie in der Zeichnung. Dann schwenkt die Kamera hoch.
 // je: Punkte je Meter, kopf: Zugspitze rechts der Mitte, y: Höhe der Schiene im Bild, hoch: nur so viele Punkte von oben zeichnen (0 = alles), auge: Augenhöhe in Metern, dunkel: Skizze in Nachtfarben, sonne: Höhe der Sonnenmitte im Bild
-const BILD = P.get('bild') && (parent !== window || window.webkit?.messageHandlers?.huelle) ? { seite: true, seit: 0, still: true, flug: null, ruht: false } : null;
+const BILD = P.get('bild') && (parent !== window || window.webkit?.messageHandlers?.huelle) ? { seite: true, seit: 0, still: true, flug: null, ruht: false, draht: 1, klapp: {} } : null; // draht: wie weit Oberleitung und Signale aufgeklappt sind, U.auf gilt für Boden, Häuser und Bäume, leer: der gezeichnete Zug fährt noch ein, das Modell wartet
 const zahl = (x, sonst) => (Number.isFinite(Number(x ?? NaN)) ? Number(x) : sonst), stellen = (o) => Object.assign(BILD, { je: klemme(zahl(o.je, 10), 4, 60), kopf: zahl(o.kopf, 0), y: zahl(o.y, 0), hoch: zahl(o.hoch, 0), auge: klemme(zahl(o.auge, 2.2), 1, 30), dunkel: zahl(o.dunkel, 0), sonne: zahl(o.sonne, 0) });
 const vonDerSeite = () => !!BILD?.seite, seite = () => (vonDerSeite() ? 1 : BILD?.flug ? 1 - BILD.flug.e : 0); // 1 von der Seite, 0 frei, dazwischen schwenkt die Kamera
 function losfahren(dauer = 1.3) {
@@ -697,9 +705,9 @@ if (BILD) {
     if (origin !== location.origin || source !== parent) return;
     if (d === 'los' || d?.los) { document.documentElement.classList.remove('bild'); losfahren(d.los); }
     else if (d?.heim) heimfahren(d.heim);
-    else if (d?.seite) { Object.assign(BILD, { seite: true, still: true, flug: null, gemeldet: false, seit: 0, start: undefined }); stellen(d.seite); document.documentElement.classList.add('bild'); $('jetzt').click(); anfang(); }
+    else if (d?.seite) { Object.assign(BILD, { seite: true, still: true, flug: null, gemeldet: false, gleis: 0, seit: 0, start: undefined }); stellen(d.seite); document.documentElement.classList.add('bild'); $('jetzt').click(); anfang(); }
     else if (d?.stellen) stellen({ ...BILD, ...d.stellen });
-    else if (d?.klapp) { BILD.klapp = { von: U.auf.value, nach: d.klapp.auf ? 1 : 0, t: 0, dauer: zahl(d.klapp.dauer, 0) }; BILD.ruht = false; }
+    else if (d?.klapp) { if (d.klapp.zug !== undefined) BILD.leer = !d.klapp.zug; for (const was of ['auf', 'draht']) if (d.klapp[was] !== undefined) BILD.klapp[was] = { von: was === 'auf' ? U.auf.value : BILD.draht, nach: d.klapp[was] ? 1 : 0, t: 0, dauer: zahl(d.klapp.dauer, 0) }; BILD.ruht = false; }
     else if (d?.ruht !== undefined) BILD.ruht = d.ruht;
   });
   document.querySelector('#info a').ariaLabel = 'Zurück zur Startseite';
@@ -709,11 +717,12 @@ if (P.get('zurueck') === 'karte') { // aus der Karte von oben gekommen
   document.querySelector('#info a').ariaLabel = 'Zurück zu allen Zügen';
   document.querySelector('#info a').onclick = (e) => { e.preventDefault(); location.replace(`karte.html?${new URLSearchParams({ ...(P.get('mein') && { trip: P.get('mein') }), ...(P.get('licht') && { licht: P.get('licht') }) })}`); };
 }
-/** Dem Rahmen melden, wo die Zugspitze im Bild steht, sobald die Karte liegt. */
+/** Dem Rahmen melden, sobald die Oberleitung am Zug steht, und dann, wo die Zugspitze im Bild ist, sobald die Karte liegt. */
 function bereitMelden(jetzt, m) {
   if (!BILD?.seite || BILD.gemeldet) return;
+  if (!BILD.gleis && rand.get(Math.floor(m / ABSCHNITT))?.str === ich.str) { BILD.gleis = jetzt; parent.postMessage({ gleis: true }, location.origin); }
   BILD.start ??= jetzt; const k = kacheln.get(`${stufe}/${Math.floor(fokus[0] / S)}/${Math.floor(fokus[1] / S)}`);
-  if (jetzt - BILD.start < 15000) { if (!k || !liegt(k)) return; BILD.seit ||= jetzt; if (jetzt - BILD.seit < (laden ? 2500 : 400)) return; } // die Kachel unter dem Zug reicht, den Rest verdeckt noch die Zeichnung
+  if (jetzt - BILD.start < 15000) { if (!k || !liegt(k)) return; BILD.seit ||= jetzt; if (jetzt - BILD.seit < ([...kacheln.values()].some((x) => !x.g && imBild(x)) ? 2500 : 100)) return; } // was man nicht sieht, darf später kommen
   BILD.gemeldet = BILD.stand = true; const n = kam.position.clone().setY(0).setLength(WAND);
   const { vorn } = aufstellen(ich.z, ich.str, m), q = gleisLage(ich.str, vorn), v = new THREE.Vector3(q.x - fokus[0] + n.x, SCHIENE, q.y - fokus[1] + n.z).project(kam);
   parent.postMessage({ bereit: true, x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * (BILD.hoch || innerHeight) }, location.origin);
@@ -882,7 +891,7 @@ function schritt(jetzt) {
   U.nacht.value = W.ernst ? 0 : U.lampe.value;
   HG.copy(TAGHG).lerp(NACHTHG, U.nacht.value); skizzieren(s); document.documentElement.classList.toggle('nacht', !!W.dunkel || U.nacht.value > 0.5);
   groessePruefen(dt); zugSetzen(ich.z, ich.str, m, dt); andereSetzen(zeit, dt);
-  if (BILD?.klapp) { const k = BILD.klapp; k.t = k.dauer ? Math.min(1, k.t + dt / k.dauer) : 1; U.auf.value = mix(k.von, k.nach, k.t); if (k.t === 1) BILD.klapp = null; }
+  for (const [was, k] of Object.entries(BILD?.klapp ?? {})) { k.t = k.dauer ? Math.min(1, k.t + dt / k.dauer) : 1; const v = mix(k.von, k.nach, k.t); if (was === 'auf') U.auf.value = v; else BILD.draht = v; if (k.t === 1) delete BILD.klapp[was]; }
   randPflegen(); const o = wegegruppe.userData.o; wegegruppe.position.set(o[0] - fokus[0], 0, o[1] - fokus[1]);
   for (const h of halte) { h.x.haus?.scale.setScalar(klemme(kopf.weit / 1500, 0.35, 1.15)); h.x.position = { x: h.q[0] - fokus[0], y: 0, z: h.q[1] - fokus[1] }; }
   kamera(dt); malen(); bereitMelden(jetzt, m);

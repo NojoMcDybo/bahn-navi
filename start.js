@@ -38,14 +38,17 @@ const zugEl = el('div', { id: 'zug' }), bodenEl = el('div', { className: 'boden'
 function pausen() { if (welt?.kopf && !welt.offen) sende({ ruht: document.hidden || RUHIG.matches || app.dataset.seite !== 'fahren' || app.classList.contains('frei') || !!document.querySelector('dialog[open]') }); }
 document.addEventListener('visibilitychange', pausen); RUHIG.addEventListener('change', pausen);
 
+let einfahrt = Promise.resolve(); // fertig, sobald der gezeichnete Zug steht
 /** Anderer Zug: Der alte fährt nach rechts hinaus, bis auch der letzte Wagen weg ist, der neue kommt von links. */
 async function zugZeigen(z, karte) {
   const gleich = s.zug && s.zug.tripId === z?.tripId; s.zug = z; s.zugKarte = karte; if (!gleich) s.wo = ''; anzeigen(); if (gleich || !z) return;
   if (welt && !welt.offen) { await zuklappen(); if (welt && welt.z.tripId !== z.tripId) weltWeg(); pausen(); if (s.zug !== z) return; } // inzwischen kann schon der neue Zug geöffnet sein
   const art = zugart(z.voll, z.mode, { linie: z.linie, q: z.ort, betreiber: z.betreiber }), bild = zugZeichnen(art, lackierung(art, z.betreiber)), alt = zugEl.firstChild;
   setTimeout(() => { if (s.zug === z) kopfLaden(); }, alt ? 1500 : 0); // beim Drucken erst, wenn der Fahrplan bleibt
-  if (alt && !RUHIG.matches) { await ende(bewege(zugEl, [{ translate: 0 }, { translate: `${alt.getBoundingClientRect().width + M.w * 0.2}px` }], { duration: 900, easing: 'ease-in' })); if (s.zug !== z) return; }
-  zugEl.innerHTML = bild; bewege(zugEl, [{ translate: `${-M.w - 60}px` }, { translate: 0 }], { duration: 1100, easing: 'ease-out' });
+  einfahrt = (async () => {
+    if (alt && !RUHIG.matches) { await ende(bewege(zugEl, [{ translate: 0 }, { translate: `${alt.getBoundingClientRect().width + M.w * 0.2}px` }], { duration: 900, easing: 'ease-in' })); if (s.zug !== z) return; }
+    zugEl.innerHTML = bild; await ende(bewege(zugEl, [{ translate: `${-M.w - 60}px` }, { translate: 0 }], { duration: 1100, easing: 'ease-out' }));
+  })();
 }
 function anzeigen() {
   const z = s.zug, t = Date.now(); $('held').disabled = !z;
@@ -235,20 +238,23 @@ function weltLaden(rahmung, kopf) {
   rahmen.inert = kopf; einpassen(rahmen, '0px'); welt = { rahmen, z, kopf, offen: false }; erwarten(welt); $('buehne').before(rahmen); return welt;
 }
 /** Wartet auf die Meldung, dass der 3D-Zug an seinem Platz steht. */
-function erwarten(ich) { ich.da = false; ich.bereit = new Promise((ok) => { ich.melden = (d) => { ich.da = true; ok(d); }; setTimeout(() => ok({}), 25000); }); }
+function erwarten(ich) { ich.da = ich.fehler = false; ich.gleis = new Promise((ok) => { ich.vorab = ok; }); ich.bereit = new Promise((ok) => { ich.melden = (d) => { ich.fehler = !!d.fehler; ich.da = !ich.fehler; ich.vorab(); ok(); }; setTimeout(() => { ich.fehler ||= !ich.da; ich.vorab(); ok(); }, 25000); }); }
 const weltWeg = () => { welt?.rahmen.remove(); welt = null; app.classList.remove('echt'); for (const a of klapper) a.cancel(); klapper = []; };
 /** Himmel, Boden und Zug liegen deckungsgleich über der 3D-Ansicht und gehen unmerklich, solange dort noch alles flach liegt. */
-const oeffneBlick = () => [$('himmel'), bodenEl, zugEl].map((x) => bewege(x, [{ opacity: 1 }, { opacity: 0 }], { duration: 120, delay: x === zugEl ? 120 : 0 }));
-/** Hinter dem Zug klappt der echte Ort hoch. Falsch, wenn inzwischen etwas anderes gilt. */
+const wegnehmen = (...l) => l.map((x) => bewege(x, [{ opacity: 1 }, { opacity: 0 }], { duration: 120 }));
+/** Erst richtet sich die Oberleitung auf, sobald sie da ist, dann klappt hinter dem Zug der echte Ort hoch. Falsch, wenn inzwischen etwas anderes gilt oder nichts geladen ist. */
 async function aufklappen(ich, gilt) {
-  sende({ klapp: { auf: 0 } }); await warte(80); if (!gilt()) return false; // erst liegt alles flach, sonst stünde es schon da
-  ich.rahmen.style.opacity = 1; klapper = oeffneBlick();
-  sende({ klapp: { auf: 1, dauer: RUHIG.matches ? 0 : ((DAUER - 80) / 1000) * zeitlupe() } }); await Promise.all([...klapper.map(ende), warte(DAUER - 80)]); return gilt();
+  const sek = (ms) => (RUHIG.matches ? 0 : (ms / 1000) * zeitlupe());
+  await ich.gleis; if (!gilt() || ich.fehler) return false; sende({ klapp: { auf: 0, draht: 0, zug: 0 } }); await warte(80); if (!gilt()) return false; // erst liegt alles flach, sonst stünde es schon da
+  ich.rahmen.style.opacity = 1; klapper = wegnehmen($('himmel'), bodenEl); sende({ klapp: { draht: 1, dauer: sek(500) } });
+  const tausch = einfahrt.then(async () => { if (!gilt()) return; sende({ klapp: { zug: 1 } }); await warte(120); if (gilt()) klapper.push(...wegnehmen(zugEl)); }); // solange der gezeichnete Zug noch einfährt, bleibt er
+  await Promise.all([ich.bereit, warte(400)]); if (!gilt() || ich.fehler) return false;
+  sende({ klapp: { auf: 1, dauer: sek(DAUER - 80) } }); await Promise.all([tausch, warte(DAUER - 80)]); return gilt();
 }
 /** Rückwärts: Der echte Ort klappt weg, erst danach steht der gezeichnete Zug allein da. */
 async function zuklappen() {
-  if (!klapper.length) { klapper = oeffneBlick(); for (const a of klapper) a.finish(); }
-  sende({ klapp: { auf: 0, dauer: RUHIG.matches ? 0 : 0.4 * zeitlupe() } }); app.classList.remove('echt'); await warte(420); for (const a of klapper) a.reverse(); await Promise.all(klapper.map(ende));
+  if (!klapper.length) { if (!app.classList.contains('echt')) return; klapper = wegnehmen($('himmel'), bodenEl, zugEl); for (const a of klapper) a.finish(); }
+  sende({ klapp: { auf: 0, draht: 0, dauer: RUHIG.matches ? 0 : 0.4 * zeitlupe() } }); app.classList.remove('echt'); await warte(420); for (const a of klapper) a.reverse(); await Promise.all(klapper.map(ende));
 }
 /** Echter Ort im Kopfbild: laden, dann klappt er hinter dem Zug auf. */
 async function kopfLaden() {
@@ -256,8 +262,7 @@ async function kopfLaden() {
   verschmelzen(weltLaden(kopfbild(), true));
 }
 async function verschmelzen(ich) {
-  const { fehler } = await ich.bereit; if (fehler || welt !== ich || ich.offen || !ich.da) return;
-  if (await aufklappen(ich, () => welt === ich && !ich.offen)) { app.classList.add('echt'); pausen(); }
+  if (await aufklappen(ich, () => welt === ich && !ich.offen && ich.z.tripId === s.zug?.tripId)) { app.classList.add('echt'); pausen(); }
 }
 async function oeffnen() {
   if (!s.zug || welt?.offen) return; if (welt && welt.z.tripId !== s.zug.tripId) weltWeg(); // mitten im Zugwechsel getippt
@@ -273,7 +278,7 @@ async function oeffnen() {
   await Promise.all([ich.bereit, warte(900)]); if (welt !== ich || ich.zu) return;
   if (ich.kopf) sende({ stellen: vollbild() }); // falls die erste Nachricht vor dem Laden kam
   pult({ name: '3D-Karte bereit', ms: Math.round(performance.now() - start) }); $('warten').hidden = true;
-  if (!(await aufklappen(ich, () => welt === ich && !ich.zu))) return;
+  if (ich.fehler) ich.rahmen.style.opacity = 1; else if (!(await aufklappen(ich, () => welt === ich && !ich.zu))) return; // im Fehlerfall steht dort, was los ist
   app.classList.add('frei'); pausen(); sende({ los: 1.3 * zeitlupe() }); ich.rahmen.focus();
 }
 /** Zurück auf die Startseite. Wer noch lädt, bekommt die Zeichnung zurück. */
@@ -305,7 +310,7 @@ async function schwenken(ich) {
   daheim(ich); pausen();
 }
 $('held').onclick = oeffnen; $('warten').querySelector('button').onclick = () => history.back(); addEventListener('popstate', zurueck);
-addEventListener('message', ({ origin, source, data: d }) => { if (origin !== location.origin || !welt || source !== welt.rahmen.contentWindow) return; if (d === 'zu') history.back(); else if (d?.bereit) welt.melden(d); else if (d?.wo !== undefined) { s.wo = d.wo; anzeigen(); } else if (d?.heim !== undefined) welt.heim?.(d.heim); else if (d?.draussen) welt.durch?.(); });
+addEventListener('message', ({ origin, source, data: d }) => { if (origin !== location.origin || !welt || source !== welt.rahmen.contentWindow) return; if (d === 'zu') history.back(); else if (d?.gleis) welt.vorab(); else if (d?.bereit) welt.melden(d); else if (d?.wo !== undefined) { s.wo = d.wo; anzeigen(); } else if (d?.heim !== undefined) welt.heim?.(d.heim); else if (d?.draussen) welt.durch?.(); });
 addEventListener('resize', () => { if (welt?.kopf && !welt.offen) sende({ stellen: kopfbild() }); });
 
 formular(); sammlungZeigen(); anzeigen(); zugWaehlen();
