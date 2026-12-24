@@ -2,8 +2,8 @@
 import { zuege, fahrtHolen } from './api.js';
 import { fahrplan, meterZurZeit, punktBei, polylinie, minuten, ortsname, zugName, kurz } from './kern.js';
 import { flotte, teilBei, entpacken, meterBei, ortBei, richtung, umriss, nahe, schilder, finden } from './flotte.js';
-import { zugart, lackierung, zugText } from './zugarten.js';
-import { zugZeichnen } from './zeichnung.js';
+import { zugText } from './zugarten.js';
+import { zugart, lackierung, zugZeichnen } from './sbahn.js';
 import { uhr, licht, lesen, merken } from './teile.js';
 
 const $ = (id) => document.getElementById(id), P = new URLSearchParams(location.search), MEIN = P.get('trip');
@@ -199,7 +199,7 @@ async function waehlen(id, hin = false) {
   try {
     const trip = await fahrtHolen(id), leg = trip.legs[0]; if (gewaehlt !== g) return;
     const halte = [leg.from, ...(leg.intermediateStops ?? []), leg.to].filter((h) => !h.cancelled), f = fahrplan(trip); f.plan.forEach((h, i) => { h.spaet = i ? minuten(halte[i].arrival, halte[i].scheduledArrival ?? halte[i].arrival) : minuten(halte[i].departure, halte[i].scheduledDeparture ?? halte[i].departure); });
-    Object.assign(g, f, { name: kurz(zugName(leg)), ziel: leg.headsign || leg.to.name, live: !!leg.realTime, klasse: flotte([{ mode: leg.mode, trips: [{ tripId: id }], from: leg.from, to: leg.to, departure: leg.startTime, arrival: leg.endTime, polyline: '' }]).get(id)?.klasse ?? g.klasse, art: zugart(zugName(leg), leg.mode, { linie: leg.routeShortName, q: f.str.p[0] }) });
+    Object.assign(g, f, { name: kurz(zugName(leg)), ziel: leg.headsign || leg.to.name, live: !!leg.realTime, klasse: flotte([{ mode: leg.mode, trips: [{ tripId: id }], from: leg.from, to: leg.to, departure: leg.startTime, arrival: leg.endTime, polyline: '' }]).get(id)?.klasse ?? g.klasse, art: zugart(zugName(leg), leg.mode, { linie: leg.routeShortName, q: f.str.p[0], betreiber: leg.agencyName }) });
     bildZeigen(g, leg.agencyName); wegZeigen(); karteFuellen(); dauer = 0;
     if (hin) hinzu(8); else freistellen();
   } catch (e) { console.warn('Fahrt nicht geladen', e); g.fehler = true; karteFuellen(); }

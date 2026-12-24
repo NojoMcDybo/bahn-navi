@@ -5,7 +5,8 @@ import { kurz, ortsname as ohneBahnhof, echtzeitVerloren, fahrplan, meterZurZeit
 import { ZEICHEN as SCHRIFT, MAST, STUECK, aufstellort, ding, dingeHolen, einmal, einordnen, gruppen, leitung, querschnitt } from './bahnrand.js';
 import { kachelDaten, kachelBauen, schienen, gleisabstand, Haufen, FARBEN, PROFIL } from './kacheln.js';
 import { PROBE, versatz, einzeln, beruehren } from './gleise.js';
-import { zugart, zugText, lackierung } from './zugarten.js';
+import { zugText } from './zugarten.js';
+import { zugart, lackierung } from './sbahn.js';
 import { wagenForm, wagenBild } from './zuege3d.js';
 
 const ortsname = (n) => ohneBahnhof(n) || n; // shortcut: Stuttgart heißt in den Daten nur „Hauptbahnhof“, beim nächsten Umbau der App in kern.js beheben
@@ -53,15 +54,17 @@ sonne.position.set(-1100, 1300, 700); sonne.castShadow = true; sonne.shadow.mapS
 szene.add(himmelslicht, sonne, sonne.target);
 
 // Alle Stoffe teilen sich diese Werte. So wechseln Tag, Nacht und Aufklappen ohne Neubau.
-const U = { nacht: { value: 0 }, lampe: { value: 0 }, hg: { value: HG }, R: { value: 1300 }, teppich: { value: 0 }, auge: { value: new THREE.Vector3() }, dick: { value: 1 }, glas: { value: 1 }, skizze: { value: 0 }, weg: { value: 100 }, zugm: { value: 0 }, sk: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Color()) } };
+const U = { nacht: { value: 0 }, lampe: { value: 0 }, hg: { value: HG }, R: { value: 1300 }, teppich: { value: 0 }, auge: { value: new THREE.Vector3() }, dick: { value: 1 }, glas: { value: 1 }, skizze: { value: 0 }, auf: { value: 1 }, weg: { value: 100 }, zugm: { value: 0 }, sk: { value: [0, 1, 2, 3, 4, 5, 6, 7].map(() => new THREE.Color()) } };
 const FEST = { value: new THREE.Vector4(0, 1, 1e6, 1) }; // liegt schon ganz
 const RUHIG = matchMedia('(prefers-reduced-motion: reduce)');
 // roll: x Achse (0 Ost-West, 1 Nord-Süd), y Richtung, z wie weit ausgerollt, w Kantenlänge
-const KLAPP = `uniform vec3 auge; uniform vec4 roll; uniform float skizze;
+const KLAPP = `uniform vec3 auge; uniform vec4 roll; uniform float skizze,auf;
 float strecke(vec2 l){ float s=roll.x<0.5?l.x:l.y; return roll.y<0.0?roll.w-s:s; }
 float klapp(vec2 m,vec2 l){ float a=smoothstep(0.0,220.0,roll.z-strecke(l)); a*=smoothstep(60.0,120.0,distance(m,auge.xz)+auge.y*0.5);
  float t=dot(m,auge.xz)/max(dot(auge.xz,auge.xz),1.0); // was auf der Blicklinie zum Zug steht, klappt weg
- a*=1.0-smoothstep(0.02,0.08,t)*(1.0-smoothstep(30.0,60.0,distance(m,auge.xz*t)))*(1.0-smoothstep(25.0,60.0,auge.y*t)); return a*(1.0+0.5*sin(a*3.1416)*(1.0-a)); }`;
+ a*=1.0-smoothstep(0.02,0.08,t)*(1.0-smoothstep(30.0,60.0,distance(m,auge.xz*t)))*(1.0-smoothstep(25.0,60.0,auge.y*t));
+ float hinten=0.6*clamp(-dot(m,normalize(auge.xz+vec2(0.001)))/260.0,0.0,1.0); a*=smoothstep(hinten,hinten+0.4,auf); // Aufklappbuch: erst was am Gleis steht, dann nach hinten
+ return a*(1.0+0.5*sin(a*3.1416)*(1.0-a)); }`;
 // Teppich wickelt sich zu einer Rolle auf, die nach innen enger wird
 const ROLLE = `uniform vec4 roll;
 float wickel(float u,out float rr,out float R0){ float rest=max(roll.w-roll.z,1.0); R0=sqrt(rest*5.5+180.0); rr=R0-clamp(u/rest,0.0,1.0)*(R0-13.0); return rest/(R0-13.0)*log(R0/rr); }
@@ -257,7 +260,7 @@ const randWeg = (i) => { const x = rand.get(i); szene.remove(x.g); x.g.traverse(
 const hinstellen = (x, w, stoff) => { const n = w.netz(stoff); n.receiveShadow = false; n.castShadow = stoff === RANDSTOFF; x.g.add(n); };
 function drahtBauen(i) {
   const s = []; for (let k = 0; k <= 8 && i * ABSCHNITT + k * MAST <= ich.str.laenge; k++) { const q = schnittBei(i * ABSCHNITT + k * MAST); if (!q) return; s.push(q); }
-  const x = { g: new THREE.Group(), o: s[0].o, str: ich.str, dinge: false }, w = new Haufen(); leitung(w, s.map((q) => ({ o: [q.o[0] - x.o[0], q.o[1] - x.o[1]], t: q.t, g: gruppen(q.q) })), RF.mast);
+  const x = { g: new THREE.Group(), o: s[0].o, str: ich.str, dinge: false }, w = new Haufen(); if (ich.z.art.form !== 'schiene') leitung(w, s.map((q) => ({ o: [q.o[0] - x.o[0], q.o[1] - x.o[1]], t: q.t, g: gruppen(q.q) })), RF.mast);
   if (w.p.length) hinstellen(x, w, RANDSTOFF); szene.add(x.g); rand.set(i, x);
 }
 function dingeBauen(i, x) {
@@ -272,7 +275,7 @@ function randPflegen() {
   if (an) for (let i = Math.max(0, Math.floor((m - 700) / ABSCHNITT)); i * ABSCHNITT < Math.min(m + 1100, ich.str.laenge); i++) da.add(i);
   for (const [i, x] of rand) { if (x.str !== ich.str || (an && !da.has(i))) randWeg(i); else x.g.visible = an; }
   if (!BILD?.flug || !rand.size) for (const i of da) { const x = rand.get(i); if (x?.dinge) continue; if (x) dingeBauen(i, x); else drahtBauen(i); if ((x ? x.dinge : rand.has(i)) && !erstesMal()) break; } // ein Abschnitt je Bild
-  for (const x of rand.values()) { x.g.position.set(x.o[0] - fokus[0], 0, x.o[1] - fokus[1]); x.g.scale.y = massstab()[1]; }
+  for (const x of rand.values()) { x.g.position.set(x.o[0] - fokus[0], 0, x.o[1] - fokus[1]); x.g.scale.y = massstab()[1] * Math.max(0.001, weich(U.auf.value, 0, 0.4)); }
 }
 
 // ---------- Züge ----------
@@ -683,6 +686,7 @@ if (BILD) {
     else if (d?.heim) heimfahren(d.heim);
     else if (d?.seite) { Object.assign(BILD, { seite: true, still: true, flug: null, gemeldet: false, seit: 0, start: undefined }); stellen(d.seite); document.documentElement.classList.add('bild'); $('jetzt').click(); }
     else if (d?.stellen) stellen({ ...BILD, ...d.stellen });
+    else if (d?.klapp) { BILD.klapp = { von: U.auf.value, nach: d.klapp.auf ? 1 : 0, t: 0, dauer: zahl(d.klapp.dauer, 0) }; BILD.ruht = false; }
     else if (d?.ruht !== undefined) BILD.ruht = d.ruht;
   });
   document.querySelector('#info a').ariaLabel = 'Zurück zur Startseite';
@@ -848,6 +852,7 @@ function schritt(jetzt) {
   U.nacht.value = W.ernst ? 0 : U.lampe.value;
   HG.copy(TAGHG).lerp(NACHTHG, U.nacht.value); skizzieren(s); document.documentElement.classList.toggle('nacht', !!W.dunkel || U.nacht.value > 0.5);
   groessePruefen(dt); zugSetzen(ich.z, ich.str, m, dt); andereSetzen(zeit, dt);
+  if (BILD?.klapp) { const k = BILD.klapp; k.t = k.dauer ? Math.min(1, k.t + dt / k.dauer) : 1; U.auf.value = mix(k.von, k.nach, k.t); if (k.t === 1) BILD.klapp = null; }
   randPflegen(); const o = wegegruppe.userData.o; wegegruppe.position.set(o[0] - fokus[0], 0, o[1] - fokus[1]);
   for (const h of halte) { h.x.haus?.scale.setScalar(klemme(kopf.weit / 1500, 0.35, 1.15)); h.x.position = { x: h.q[0] - fokus[0], y: 0, z: h.q[1] - fokus[1] }; }
   kamera(dt); malen(); bereitMelden(jetzt, m);

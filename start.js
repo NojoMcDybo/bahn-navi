@@ -2,8 +2,8 @@
 import * as api from './api.js';
 import { NAHVERKEHR } from './kern.js';
 import { uhr, dauer, merken, lesen, el, licht } from './teile.js';
-import { zugart, lackierung } from './zugarten.js';
-import { EBENEN, BREITE, ebeneZeichnen, zugZeichnen } from './zeichnung.js';
+import { zugart, lackierung, zugZeichnen } from './sbahn.js';
+import { EBENEN, BREITE, ebeneZeichnen } from './zeichnung.js';
 import { verbindungen, treffer, laufend, weg, ortsname, stapel, sammeln, summe, zustand, zugDerKarte, minuten } from './ios/werkzeug/bruecke.js';
 
 const $ = (id) => document.getElementById(id), app = $('app'), wurzel = document.documentElement, P = new URLSearchParams(location.search);
@@ -44,9 +44,9 @@ document.addEventListener('visibilitychange', pausen); RUHIG.addEventListener('c
 /** Anderer Zug: Der alte fährt nach rechts hinaus, bis auch der letzte Wagen weg ist, der neue kommt von links. */
 async function zugZeigen(z, karte) {
   const gleich = s.zug && s.zug.tripId === z?.tripId; s.zug = z; s.zugKarte = karte; anzeigen(); if (gleich || !z) return;
-  if (welt && !welt.offen) { app.classList.remove('echt'); if (klapper[0]) await ende(bewege($('buehne'), [{ opacity: 0 }, { opacity: 1 }], { duration: 250 })); weltWeg(); for (const a of $('buehne').getAnimations()) a.cancel(); pausen(); if (s.zug !== z) return; }
+  if (welt && !welt.offen) { await zuklappen(); weltWeg(); pausen(); if (s.zug !== z) return; }
   setTimeout(() => { if (s.zug === z) kopfLaden(); }, 1500); // erst wenn der Druck durch ist und der Fahrplan bleibt
-  const art = zugart(z.voll, z.mode, { linie: z.linie, q: z.ort }), bild = zugZeichnen(art, lackierung(art, z.betreiber)), alt = zugEl.firstChild;
+  const art = zugart(z.voll, z.mode, { linie: z.linie, q: z.ort, betreiber: z.betreiber }), bild = zugZeichnen(art, lackierung(art, z.betreiber)), alt = zugEl.firstChild;
   if (alt && !RUHIG.matches) { await ende(bewege(zugEl, [{ translate: 0 }, { translate: `${alt.getBoundingClientRect().width + M.w * 0.2}px` }], { duration: 900, easing: 'ease-in' })); if (s.zug !== z) return; }
   zugEl.innerHTML = bild; bewege(zugEl, [{ translate: `${-M.w - 60}px` }, { translate: 0 }], { duration: 1100, easing: 'ease-out' });
 }
@@ -238,14 +238,28 @@ function weltLaden(rahmung, kopf) {
 /** Wartet auf die Meldung, dass der 3D-Zug an seinem Platz steht. */
 function erwarten(ich) { ich.da = false; ich.bereit = new Promise((ok) => { ich.melden = (d) => { ich.da = true; ok(d); }; setTimeout(() => ok({}), 25000); }); }
 const weltWeg = () => { welt?.rahmen.remove(); welt = null; app.classList.remove('echt'); for (const a of klapper) a.cancel(); klapper = []; };
-/** Echter Ort im Kopfbild: laden, dann blendet die Zeichnung über dem deckungsgleichen 3D-Zug aus. */
+/** Wie in einem Aufklappbuch: Die gezeichneten Ebenen klappen von vorn nach hinten an der Schiene um. Himmel, Boden und Zug liegen deckungsgleich über der 3D-Ansicht und gehen unmerklich. */
+const falten = () => [...ebenen.toReversed().map((e, n) => bewege(e.w, [{ transform: 'rotateX(0deg)', opacity: 1 }, { opacity: 1, offset: 0.9 }, { transform: 'rotateX(90deg)', opacity: 0 }], { duration: 380, delay: n * 60, easing: 'cubic-bezier(.5,0,.8,.6)' })),
+  ...[$('himmel'), bodenEl].map((x) => bewege(x, [{ opacity: 1 }, { opacity: 0 }], { duration: 120 })), bewege(zugEl, [{ opacity: 1 }, { opacity: 0 }], { duration: 200, delay: 320 + ebenen.length * 60 })]; // der Zug zuletzt, sonst stünden die gezeichneten Häuser vor dem echten
+/** Zeichnung weg, dahinter klappt der echte Ort hoch. Falsch, wenn inzwischen etwas anderes gilt. */
+async function aufklappen(ich, gilt) {
+  sende({ klapp: { auf: 0 } }); await warte(80); if (!gilt()) return false; // erst liegt alles flach, sonst stünde es schon hinter der Zeichnung
+  ich.rahmen.style.opacity = 1; klapper = falten(); await warte(250); if (!gilt()) return false;
+  sende({ klapp: { auf: 1, dauer: RUHIG.matches ? 0 : ((DAUER - 330) / 1000) * zeitlupe() } }); await Promise.all([...klapper.map(ende), warte(DAUER - 330)]); return gilt();
+}
+/** Rückwärts: Der echte Ort klappt weg, die Zeichnung wieder hoch. */
+async function zuklappen() {
+  if (!klapper.length) { klapper = falten(); for (const a of klapper) a.finish(); }
+  sende({ klapp: { auf: 0, dauer: RUHIG.matches ? 0 : 0.4 * zeitlupe() } }); app.classList.remove('echt'); for (const a of klapper) a.reverse(); await Promise.all(klapper.map(ende));
+}
+/** Echter Ort im Kopfbild: laden, dann klappt die Zeichnung weg und er dafür auf. */
 async function kopfLaden() {
   if (!s.zug || app.dataset.seite !== 'fahren' || welt) return;
   verschmelzen(weltLaden(kopfbild(), true));
 }
 async function verschmelzen(ich) {
   await ich.bereit; if (welt !== ich || ich.offen || !ich.da) return;
-  ich.rahmen.style.opacity = 1; const a = bewege($('buehne'), [{ opacity: 1 }, { opacity: 0 }], { duration: 1100, easing: 'ease-in-out' }); klapper = [a]; await ende(a); if (welt !== ich || ich.offen) return; app.classList.add('echt'); pausen();
+  if (await aufklappen(ich, () => welt === ich && !ich.offen)) { app.classList.add('echt'); pausen(); }
 }
 async function oeffnen() {
   if (!s.zug || welt?.offen) return;
@@ -260,18 +274,15 @@ async function oeffnen() {
   bewege($('warten'), [{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: 950, fill: 'backwards' }); // nur wer wirklich wartet, sieht den Hinweis
   await Promise.all([ich.bereit, warte(900)]); if (welt !== ich || ich.zu) return;
   if (ich.kopf) sende({ stellen: vollbild() }); // falls die erste Nachricht vor dem Laden kam
-  pult({ name: '3D-Karte bereit', ms: Math.round(performance.now() - start) }); $('warten').hidden = true; ich.rahmen.style.opacity = 1;
-  // Von vorn nach hinten klappen die Ebenen an der Schiene um wie in einem Aufklappbuch. Erst dann löst sich der gezeichnete Zug über dem deckungsgleichen 3D-Zug auf, sonst schienen die Häuser durch ihn hindurch.
-  klapper = ebenen.toReversed().map((e, n) => bewege(e.w, [{ transform: 'rotateX(0deg)', opacity: 1 }, { opacity: 1, offset: 0.7 }, { transform: 'rotateX(88deg)', opacity: 0 }], { duration: 420, delay: n * 60, easing: 'ease-in-out' }));
-  klapper.push(...[$('himmel'), bodenEl].map((x) => bewege(x, [{ opacity: 1 }, { opacity: 0 }], { duration: 500, delay: 160, easing: 'ease-in-out' })), bewege(zugEl, [{ opacity: 1 }, { opacity: 0 }], { duration: 700, delay: 420, easing: 'ease-in-out' }));
-  await Promise.all(klapper.map(ende)); if (welt !== ich || ich.zu) return;
+  pult({ name: '3D-Karte bereit', ms: Math.round(performance.now() - start) }); $('warten').hidden = true;
+  if (!(await aufklappen(ich, () => welt === ich && !ich.zu))) return;
   app.classList.add('frei'); pausen(); sende({ los: 1.3 * zeitlupe() }); ich.rahmen.focus();
 }
 /** Zurück auf die Startseite. Wer noch lädt, bekommt die Zeichnung zurück. */
 async function zurueck() {
   const ich = welt; if (!ich?.offen || ich.zu) return; ich.zu = true; $('warten').hidden = true;
   if (!app.classList.contains('frei') && !app.classList.contains('echt')) {
-    for (const a of klapper) a.reverse(); await Promise.all(klapper.map(ende)); weltWeg(); app.classList.remove('gross'); pausen(); return void setTimeout(kopfLaden, 1000);
+    if (klapper.length) await zuklappen(); weltWeg(); app.classList.remove('gross'); pausen(); return void setTimeout(kopfLaden, 1000);
   }
   await schwenken(ich);
 }
@@ -291,7 +302,7 @@ async function schwenken(ich) {
   const rauf = [$('held'), $('bogen'), $('reiter')].map((x) => bewege(x, [{ transform: `translateY(${hub}px)` }, { transform: 'translateY(0)' }], { duration: DAUER * 0.75, easing: 'cubic-bezier(.4,0,.15,1)' })); rauf.push(bewege(document.querySelector('#fahren > h1'), [{ opacity: 0 }, { opacity: app.classList.contains('druckt') ? 0 : 1 }], { duration: DAUER * 0.4, delay: DAUER * 0.35, fill: 'both' }));
   if (app.classList.contains('druckt')) rauf.push(bewege(ich.rahmen, [{ translate: '0 0' }, { translate: `0 ${-M.hub}px` }], { duration: DAUER * 0.75, easing: 'cubic-bezier(.4,0,.15,1)' }));
   Promise.all(rauf.map(ende)).then(() => { for (const a of rauf) a.cancel(); app.classList.remove('sofort'); });
-  if (!nahtlos) { await warte(DAUER * 0.3); if (welt !== ich) return; app.classList.remove('echt'); await ende(bewege($('buehne'), [{ opacity: 0 }, { opacity: 1 }], { duration: DAUER * 0.3 })); for (const a of $('buehne').getAnimations()) a.cancel(); }
+  if (!nahtlos) { await warte(DAUER * 0.3); if (welt !== ich) return; await zuklappen(); }
   await durch; if (welt !== ich) return; if (!nahtlos) return umschalten(ich);
   daheim(ich); pausen();
 }
