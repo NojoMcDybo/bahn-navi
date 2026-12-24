@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abschnittBei, ausschnitt, blickMeter, lageText, routeLesen, umstiegText } from './route.js';
+import { abschnittBei, ausschnitt, blickMeter, lageText, routeLesen, umstiegText, woText } from './route.js';
 
 const T = Date.parse('2026-12-24T12:00:00+01:00'), min = (x) => T + x * 60000;
 const zug = (name, halte, a, b, mehr) => ({ name, folgt: true, a, b, plan: halte.map(([n, an, ab], i) => ({ name: n, m: i * 10000, an: min(an), ab: min(ab) })), ...mehr });
@@ -26,6 +26,11 @@ test('Nach dem Aussteigen zählt der nächste Zug, der Blick wartet am Bahnsteig
   assert.equal(abschnittBei(z, min(39)), s9); assert.equal(abschnittBei(z, min(40)), re2);
   assert.equal(abschnittBei(z, min(40.2), 25000), s9); assert.equal(abschnittBei(z, min(40.5), 25000), re2);
   assert.equal(blickMeter(re2, 2000, true), 10000); assert.equal(blickMeter(re2, 2000, false), 2000); assert.equal(blickMeter(re2, 25000, true), 20000);
+});
+test('Wo der erste Zug gerade ist, bevor man einsteigt', () => {
+  assert.equal(woText(s9, min(-60)), 'Startet um 12:00 in Haltern'); assert.equal(woText(s9, min(-24 * 60)), 'Startet am Do., 24.12. um 12:00 in Haltern');
+  assert.equal(woText(s9, min(0)), 'Jetzt in Haltern'); assert.equal(woText(s9, min(10)), 'Jetzt vor Bottrop'); assert.equal(woText(s9, min(20)), '');
+  assert.equal(woText({ ...s9, a: 0 }, min(-60)), '');
 });
 test('Die Tafel sagt, was als Nächstes zählt', () => {
   const w = [s9, re2], bus = { ...zug('Bus 12', [['Münster', 115, 115], ['Uni', 125, 125]], 0, 1), folgt: false };

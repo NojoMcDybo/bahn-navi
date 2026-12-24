@@ -6,7 +6,7 @@ import { ZEICHEN as SCHRIFT, MAST, STUECK, aufstellort, ding, dingeHolen, einmal
 import { kachelDaten, kachelBauen, schienen, gleisabstand, Haufen, FARBEN, PROFIL } from './kacheln.js';
 import { PROBE, versatz, einzeln, beruehren } from './gleise.js';
 import { SCHIENE as AUF_SCHIENEN } from './fahrkarte.js';
-import { abschnittBei, aus, ausschnitt, blickMeter, ein, lageText, ortsname, routeLesen, umstiegText } from './route.js';
+import { abschnittBei, aus, ausschnitt, blickMeter, ein, lageText, ortsname, routeLesen, umstiegText, woText } from './route.js';
 import { zugText } from './zugarten.js';
 import { STRASSE, zugart, lackierung } from './sbahn.js';
 import { wagenForm, wagenBild } from './zuege3d.js';
@@ -819,7 +819,7 @@ document.querySelectorAll('[data-tempo]').forEach((b) => {
     else if (tempo && tempo < 60 && vorAuto) { const { blick, ...h } = vorAuto; vorAuto = null; wahl.blick = blick; gierUmrechnen(); knoepfe(); kopf.hin = h; }
   };
 });
-$('jetzt').onclick = () => { document.querySelector('[data-tempo="1"]').click(); live = true; };
+$('jetzt').onclick = () => { ich.frei = false; document.querySelector('[data-tempo="1"]').click(); live = true; };
 $('ganz').onclick = () => { if ($('ganz').value === 'zurueck') blicken(); else ganzeStrecke(); };
 $('leiste').oninput = (e) => { live = false; ich.frei = false; zeit = Number(e.target.value); leisteStellen(); };
 /** Die Strecke als Linie: ein Punkt je Halt, dort wo der Zug zu dieser Zeit steht. */
@@ -865,9 +865,9 @@ function umsteigen(zug, neu, dt) {
 function schritt(jetzt) {
   const dt = klemme((jetzt - letztes) / 1000, 0, 0.25); letztes = jetzt;
   zeit = live ? Date.now() : klemme(zeit + dt * 1000 * tempo, von, bis);
-  const dran = vonDerSeite() ? kopfzug() : abschnittBei(zuege3, zeit, 25000), neu = dran !== ich; if (neu) wechseln(dran); // im Kopfbild wechselt die Startseite den Zug
+  const dran = vonDerSeite() || (live && ich.frei) ? kopfzug() : abschnittBei(zuege3, zeit, 25000), neu = dran !== ich; if (neu) wechseln(dran); // im Kopfbild wechselt die Startseite den Zug
   const zug0 = ich === zuege3[0], m = (ich.m = meterZurZeit(ich.plan, zeit)); if (vonDerSeite()) ich.frei = true; else if (m >= ein(ich).m && m <= aus(ich).m) ich.frei = false; // frei: aus dem Kopfbild gekommen, der Zug ist noch nicht am Bahnsteig, der Blick bleibt trotzdem bei ihm
-  const mk = (ich.mk = ich.frei ? m : blickMeter(ich, m, !zug0 || zeit < ich.plan[0].ab)), hier = punktBei(ich.str, mk);
+  const mk = (ich.mk = ich.frei ? m : blickMeter(ich, m, !zug0)), hier = punktBei(ich.str, mk);
   // Je weiter draußen, desto mehr wandert der Blick vom Zug zur Mitte der Strecke
   const s = seite(), vor = mitfahren() && W.ernst ? 0.4 : 0;
   kopf.vor = s ? vor : kopf.vor + (vor - kopf.vor) * Math.min(1, dt * 4); // beim Mitfahren steht der Zugkopf im Bild, nicht die Zugmitte
@@ -891,9 +891,10 @@ function schritt(jetzt) {
   const zurueck = abstand() > fit.weit * 0.6; if (($('ganz').value === 'zurueck') !== zurueck) { $('ganz').value = zurueck ? 'zurueck' : ''; $('ganz').textContent = zurueck ? 'Zum Zug' : 'Ganze Strecke'; }
   const diff = Math.round((zeit - Date.now()) / 60000);
   $('zeit').textContent = uhr(zeit, true); $('zeit').append(Object.assign(document.createElement('small'), { textContent: Math.abs(diff) < 1 ? 'jetzt' : diff > 0 ? `Vorhersage, in ${diff} min` : `vor ${-diff} min` }));
+  if (vonDerSeite()) { const wo = woText(ich, zeit); if (wo !== BILD.wo) parent.postMessage({ wo: (BILD.wo = wo) }, location.origin); }
   const text = lageText(weg, ich, zeit);
   if ($('lage').textContent !== text) $('lage').textContent = text;
-  const tx = kartenfehler ? 'Karte lädt gerade nicht, ich versuche es weiter.' : !zug0 && zeit < ein(ich).ab ? minuten(ein(ich).ab, zeit) < 1 ? 'Abfahrt gleich' : `Noch ${minuten(ein(ich).ab, zeit)} min bis zur Abfahrt` : `etwa ${Math.round((meterZurZeit(ich.plan, zeit + 1000) - m) * 3.6)} km/h`; if ($('tempo').textContent !== tx) $('tempo').textContent = tx;
+  const tx = kartenfehler ? 'Karte lädt gerade nicht, ich versuche es weiter.' : !zug0 && zeit < ein(ich).ab ? minuten(ein(ich).ab, zeit) < 1 ? 'Abfahrt gleich' : `Noch ${minuten(ein(ich).ab, zeit)} min bis zur Abfahrt` : zeit < ich.plan[0].ab ? 'Fährt noch nicht' : `etwa ${Math.round((meterZurZeit(ich.plan, zeit + 1000) - m) * 3.6)} km/h`; if ($('tempo').textContent !== tx) $('tempo').textContent = tx;
   leisteStellen();
 }
 /** Nur so viele Bilder wie nötig, das schont den Akku. Beim Anfassen und Umbauen darf es flüssiger sein. */
@@ -907,8 +908,8 @@ function takt(jetzt) {
 
 /** Der Zug, den die Startseite im Kopfbild zeigt. */
 const kopfzug = () => zuege3.find((x) => x.tripId === P.get('trip')) ?? zuege3[0];
-/** Fährt der Zug schon, gilt jetzt, sonst die Abfahrt am eigenen Bahnhof. */
-function anfang() { const t = Date.now(); live = t > (vonDerSeite() ? kopfzug() : zuege3[0]).plan[0].ab && t < bis; zeit = live ? t : klemme(Number(P.get('zeit')) || von, von, bis); }
+/** Im Kopfbild gilt immer jetzt: Es zeigt, wo der Zug gerade ist, auch wenn die eigene Fahrt erst später beginnt. Sonst zählt vor der ersten Fahrt die Abfahrt am eigenen Bahnhof. */
+function anfang() { const t = Date.now(); live = t < bis && (vonDerSeite() || t > zuege3[0].plan[0].ab); zeit = live ? t : klemme(Number(P.get('zeit')) || von, von, bis); }
 
 try {
   if (!weg.length) throw new Error('Kein Zug gewählt. Geh zurück und such dir einen aus.');
@@ -920,6 +921,6 @@ try {
   setInterval(() => { if (!document.hidden) routeLaden().catch((e) => console.warn('Zugdaten nicht erneuert', e)); }, 60000);
 } catch (e) {
   console.error(e); $('name').textContent = 'Das hat nicht geklappt'; $('lage').textContent = e.message;
-  if (BILD) parent.postMessage({ bereit: true }, location.origin);
+  if (BILD) parent.postMessage({ bereit: true, fehler: true }, location.origin);
 }
 if (location.hostname === 'localhost') window.pruefung = { BILD, get fokus() { return fokus; }, planen, neuPlanen: () => { geplant = 0; }, r, szene, kam, U, kopf, wahl, abstand, ganzeStrecke, zoomen, get stufe() { return stufe; }, get klein() { return klein; }, get fit() { return fit; }, kacheln, andere, nach, schritt, einrichten, malen, get ich() { return ich; }, get weg() { return weg; }, get laden() { return laden; }, get bau() { return bau; }, get zeit() { return zeit; }, set zeit(t) { live = false; zeit = t; }, set tempo(t) { tempo = t; } };

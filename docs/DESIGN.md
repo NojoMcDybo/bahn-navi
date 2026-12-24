@@ -26,7 +26,9 @@ Quellen stehen auf der Karte als eine leise Zeile unten, der volle Text einen Ti
 
 **Route in 3D:** Wer eine Route gewählt hat, sieht in 3D die ganze Route, nicht nur den ersten Zug. Die Kamera fährt mit bis zum Umstieg, gleitet dort zum anderen Bahnsteig, wartet auf den Anschluss und fährt mit ihm weiter, auch mit dem Bus. Die Leiste reicht vom Einstieg bis zum Ziel, der Umstieg ist darauf so lang wie die Wartezeit, ein Tipp auf den Namen springt hin. „Ganze Strecke“ zeigt nur den eigenen Weg, nicht den Rest der Linie.
 
-**Von der Zeichnung zum echten Ort:** aufklappen, nie einblenden. Die gezeichneten Ebenen klappen von vorn nach hinten an der Schiene weg, Häuser, Bäume und Masten klappen am echten Ort von vorn nach hinten hoch, zusammen 1,5 Sekunden. Der Zug bleibt stehen. Beim Zugwechsel und nach dem Vorspulen läuft es rückwärts.
+**Aufklappen:** nie einblenden. Eine erfundene Landschaft gibt es nicht mehr: Bis der echte Ort geladen ist, steht nur der gezeichnete Zug auf dem Gleis. Dann klappen Häuser, Bäume und Masten hinter ihm von vorn nach hinten hoch, zusammen 1,5 Sekunden. Der Zug bleibt stehen. Beim Zugwechsel und nach dem Vorspulen läuft es rückwärts.
+
+**Fahrt in der Zukunft:** Oben ist immer jetzt. Gezeigt wird der erste Zug der nächsten gespeicherten Fahrt dort, wo er gerade ist, dazu eine Zeile wie „Jetzt vor Düsseldorf“ oder „Startet um 06:01 in Recklinghausen“. Fährt er noch nicht, steht er am Startbahnhof.
 
 **Zugfarben:** Der Zug trägt seine echte Lackierung, auch im Rot-Weiß-Schwarz der Zeichnung. S-Bahnen nach Netz und Linie (`sbahn.js`), Zeichnung und 3D-Modell teilen sich Farben, Türen und Fenster. Züge mit Stromschiene haben keinen Stromabnehmer und keine Oberleitung.
 

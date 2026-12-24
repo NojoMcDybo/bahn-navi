@@ -3,6 +3,7 @@
 import { kurz, minuten, ortsname as ohneBahnhof, umsteigeText, UMSTIEG_MIN } from './kern.js';
 
 export const ortsname = (n) => ohneBahnhof(n) || n; // shortcut: Stuttgart heißt in den Daten nur „Hauptbahnhof“, beim nächsten Umbau der App in kern.js beheben
+const wann = (t, jetzt) => (t - jetzt > 18 * 3600000 ? `am ${new Date(t).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })} ` : ''); // liegt die Fahrt erst morgen oder später
 const uhr = (t) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 
 /** Fahrten der Route aus der Adresse: `route` von der Startseite, sonst ein Zug mit höchstens einem Anschluss (Ausstiegsliste, iPhone-App). */
@@ -31,6 +32,12 @@ export function abschnittBei(zuege, t, rast = 0) {
 /** Wo der Blick auf der Strecke liegt: beim Zug, aber nur zwischen Einstieg und Ausstieg. Vorher und nachher bleibt er am Bahnsteig. */
 export const blickMeter = (x, m, wartet) => Math.min(Math.max(m, wartet ? ein(x).m : 0), aus(x).m);
 
+/** Wo der Zug gerade ist, solange er noch zum eigenen Einstieg unterwegs ist. Leer, wenn er dort erst losfährt. */
+export function woText(x, t) {
+  if (!x.a || t >= ein(x).an) return '';
+  const h = x.plan.find((o) => t <= o.ab); if (t < x.plan[0].ab) return `Startet ${wann(h.ab, t)}um ${uhr(h.ab)} in ${ortsname(h.name)}`;
+  return `Jetzt ${t >= h.an ? 'in' : 'vor'} ${ortsname(h.name)}`;
+}
 const gleis = (x) => (x.gleis ? `, Gleis ${x.gleis}` : ''), kurzname = (x) => kurz(x.name);
 /** Schild am Umsteigebahnhof. Von weitem (`knapp`) nur der nächste Zug, eine Warnung bleibt immer stehen. */
 export const umstiegText = (x, n, knapp) => { const min = minuten(ein(n).ab, aus(x).an), was = `${kurzname(n)} ab ${uhr(ein(n).ab)}`; return knapp && min >= UMSTIEG_MIN ? was : `${umsteigeText(min)}: ${was}`; };
@@ -43,8 +50,8 @@ export function lageText(weg, x, t) {
     return `In ${ortsname(aus(x).name)} umsteigen: ${kurzname(n)} ab ${uhr(ein(n).ab)}${gleis(n)}`;
   }
   if (v && !v.folgt && t < aus(v).an) return `Weiter mit ${kurzname(v)} ab ${uhr(ein(v).ab)}, an ${uhr(aus(v).an)}`;
-  if (t < ein(x).an && x.a) return v || t < x.plan[0].ab ? `${kurzname(x)} kommt um ${uhr(ein(x).an)} nach ${ortsname(ein(x).name)}${gleis(x)}` : `Kommt um ${uhr(ein(x).an)} nach ${ortsname(ein(x).name)}${gleis(x)}`;
-  if (t < ein(x).an) return `Abfahrt in ${ortsname(ein(x).name)} um ${uhr(ein(x).ab)}${gleis(x)}`;
+  if (t < ein(x).an && x.a) return v || t < x.plan[0].ab ? `${kurzname(x)} kommt ${wann(ein(x).an, t)}um ${uhr(ein(x).an)} nach ${ortsname(ein(x).name)}${gleis(x)}` : `Kommt um ${uhr(ein(x).an)} nach ${ortsname(ein(x).name)}${gleis(x)}`;
+  if (t < ein(x).an) return `Abfahrt in ${ortsname(ein(x).name)} ${wann(ein(x).ab, t)}um ${uhr(ein(x).ab)}${gleis(x)}`;
   if (t >= halt.an) return `Hält in ${ortsname(halt.name)} bis ${uhr(halt.ab)}`;
   return `Nächster Halt ${ortsname(halt.name)} um ${uhr(halt.an)}${halt === aus(x) && n ? ', dort umsteigen' : ''}`;
 }
