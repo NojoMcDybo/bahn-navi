@@ -18,6 +18,8 @@ export const zugName = (leg) => leg.displayName || leg.routeShortName || leg.tri
 
 export const kurz = (name) => name.replace(/ \(\d+\)$/, ''); // "RE7 (17432)" -> "RE7"
 
+export const ortsname = (name) => name.replace(/,? *(Hauptbahnhof|Hbf|Bahnhof|Bhf)\b/g, '').replace(/^S(\+U)? /, '').replace(/^[, ]+/, '').trim(); // "Hamm (Westf), Hauptbahnhof" -> "Hamm (Westf)"
+
 /** Der Server liefert zwischendurch reine Fahrplanzeiten. Hatte der Zug schon Echtzeit, wäre jeder Tipp daraus falsch. */
 export const echtzeitVerloren = (leg, warLive) => !!warLive && !leg.realTime;
 
@@ -52,7 +54,7 @@ export function besteWeiterfahrt(antwort, halt, eigener, ziel) {
         ankunft: it.endTime,
         umstieg,
         umstiege: Math.max(0, f.length - 1),
-        linien: f.map((l) => ({ name: zugName(l), ab: l.startTime, gleis: l.from.track, von: l.from.name, nach: l.to.name, live: !!l.realTime })),
+        linien: f.map((l) => ({ name: zugName(l), ab: l.startTime, gleis: l.from.track, von: l.from.name, nach: l.to.name, live: !!l.realTime, tripId: l.tripId })),
         knapp: umstieg !== null && umstieg < UMSTIEG_MIN,
         amZiel: false,
       };
@@ -161,6 +163,17 @@ export function wegAnteil(t, dauerSek) {
   return v * (x - r / 2);
 }
 
+/** Teilstrecken einer Fahrt von Halt zu Halt zu einer durchgehenden zusammensetzen, sonst springt der Zug an jedem Halt um seine Länge. */
+export function verbinden(teile) {
+  const aus = [];
+  for (const t of [...teile].sort((a, b) => a.ab - b.ab)) {
+    const v = aus.at(-1);
+    if (!v || meter(v.p.at(-1), t.p[0]) > 60) { aus.push({ ...t, plan: [{ m: 0, an: t.ab, ab: t.ab }, { m: strecke(t.p).laenge, an: t.an, ab: t.an }] }); continue; }
+    v.p = [...v.p, ...t.p]; v.plan.at(-1).ab = Math.max(v.plan.at(-1).an, t.ab); v.an = t.an; v.spaet = t.spaet;
+    v.plan.push({ m: strecke(v.p).laenge, an: Math.max(t.an, v.plan.at(-1).ab), ab: Math.max(t.an, v.plan.at(-1).ab) });
+  }
+  return aus.map((v) => ({ ...v, str: strecke(v.p) }));
+}
 /** Fahrplan [{m, an, ab}] -> Meter auf der Strecke zum Zeitpunkt t (ms). */
 export function meterZurZeit(plan, t) {
   if (t <= plan[0].ab) return plan[0].m;
@@ -184,4 +197,13 @@ export function fahrplan(trip) {
     return { name: h.name, m: m[i], an, ab: vor };
   });
   return { str, plan };
+}
+
+/** Höhe der Sonne über dem Horizont in Grad, auf etwa ein Grad genau. */
+export function sonnenhoehe(t, { lat, lon }) {
+  const rad = Math.PI / 180, tage = t / 86400000 - 10957.5; // Tage seit 1.1.2000, 12 Uhr
+  const g = (357.529 + 0.98560028 * tage) * rad, l = (280.459 + 0.98564736 * tage + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * rad, e = 23.439 * rad;
+  const auf = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)), dek = Math.asin(Math.sin(e) * Math.sin(l));
+  const stunde = (280.46062 + 360.98564737 * tage + lon) * rad - auf;
+  return Math.asin(Math.sin(lat * rad) * Math.sin(dek) + Math.cos(lat * rad) * Math.cos(dek) * Math.cos(stunde)) / rad;
 }

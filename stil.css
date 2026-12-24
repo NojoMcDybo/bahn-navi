@@ -27,10 +27,13 @@ input[type=search] { width: 100%; }
 .gewaehlt { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .gewaehlt span { font-size: 1.1rem; }
 .haken { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-.haken input { width: 20px; height: 20px; accent-color: var(--gut); }
+.haken input { width: 20px; height: 20px; accent-color: var(--gut); flex: none; }
+.haken small { display: block; color: var(--leise); font-size: .875rem; }
 .treffer { list-style: none; margin: 6px 0 0; padding: 0; }
 .treffer button { white-space: normal; width: 100%; justify-content: space-between; gap: 12px; text-align: left; border-radius: 0; border-width: 0 0 1px; }
 .treffer small, .klein { color: var(--leise); font-size: .875rem; }
+#lage, #aufnahme { background: var(--flaeche); border: 1px solid var(--linie); border-radius: 12px; padding: 14px 18px; margin-top: 20px; }
+:is(#lage, #aufnahme) p { margin: 4px 0 0; color: var(--leise); }
 #tipp { background: var(--gutflaeche); border-radius: 12px; padding: 16px 18px; margin-top: 20px; }
 #tipp p { margin: 4px 0 0; }
 #tipp .gross { font-size: 1.45rem; font-weight: 650; line-height: 1.2; letter-spacing: -.01em; margin: 0; }
