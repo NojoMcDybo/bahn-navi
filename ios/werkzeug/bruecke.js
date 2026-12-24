@@ -3,9 +3,9 @@ import { minuten, ortsname as ohneBahnhof, kurz, UMSTIEG_MIN, zugName, sonnenhoe
 import { karteAus, stapel, sammeln, summe, zustand, zugDerKarte } from '../../fahrkarte.js';
 import { merkzettel, merkeFahrt, naechster, umgebung } from '../../naechster.js';
 import { begleitbar, begleitung, meldungen, auffrischen, gefragt } from './begleiten.js';
-import { wahl, tafelFrage, nachtFrage, letzteGute, abfahrten, zeitplan } from './widgets.js';
+import { wahl, tafelFrage, nachtFrage, letzteGute, abfahrten, zeitplan, kleineKarte } from './widgets.js';
 
-export { stapel, sammeln, summe, zustand, zugDerKarte, minuten, merkzettel, merkeFahrt, naechster, begleitbar, begleitung, meldungen, auffrischen, gefragt, wahl, tafelFrage, nachtFrage, letzteGute, abfahrten, zeitplan };
+export { stapel, sammeln, summe, zustand, zugDerKarte, minuten, merkzettel, merkeFahrt, naechster, begleitbar, begleitung, meldungen, auffrischen, gefragt, wahl, tafelFrage, nachtFrage, letzteGute, abfahrten, zeitplan, kleineKarte };
 
 /** Stuttgart heißt in den Daten nur „Hauptbahnhof“, dann bleibt der Name stehen. */
 export const ortsname = (n) => ohneBahnhof(n) || n;

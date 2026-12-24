@@ -89,6 +89,7 @@ struct Fahren: View {
             if !Task.isCancelled { szene.zeigen(z, lager.zugKarte, sparen: sparen) }
         }
         .task(id: lager.karte?.id) { await drucken() }
+        .onChange(of: lager.aufgeschlagen) { if !$1.isEmpty { blatt = nil; hilfe = nil } } // sonst läge das offene Blatt über der Karte aus dem Widget
         .sheet(item: $blatt) { b in
             switch b {
             case .von: OrtWahl(titel: "Von", mitStandort: true) { lager.von = $0; lager.meldung = nil }

@@ -810,7 +810,20 @@ function wieder(blaetter, jetzt) { const b = blaetter[0], ende = blaetter.length
 /** Alles für WidgetKit auf einmal: die Einträge im Voraus und wann neu gefragt wird */
 const zeitplan = (art, d, jetzt) => { const blaetter = (art === 'tafel' ? tafelPlan : wegPlan)(d, jetzt); return { blaetter, wieder: wieder(blaetter, jetzt) }; };
 
-return { ALT, wahl, tafelFrage, nachtFrage, letzteGute, wegUm, wegPlan, abfahrten, tafelUm, tafelPlan, wieder, zeitplan };
+// ---------- Fahrkarte ----------
+const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+/** Eine gesammelte Karte, klein. `striche`: [Lage 0 bis 1, Umstieg], Anfang und Ende der Fahrt zählen nicht als Umstieg. */
+function kleineKarte(k) {
+  const f = fahrten(k), um = f.length - 1, d = new Date(k.ab), min = minuten(k.an, k.ab), dauer = min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`, monat = MONATE[d.getMonth()];
+  const steig = SCHIENE.includes(f[0].mode) ? ['Gl.', 'Gleis'] : ['Stg.', 'Steig'], g = f[0].gleisAb, von = name(k.von.name), nach = name(k.nach.name), spaeter = new Date(k.an).toDateString() !== d.toDateString();
+  return {
+    id: k.id, linien: um > 1 ? `${um} Umstiege` : f.map((a) => a.name).join(', '), datum: `${d.getDate()}. ${monat.length > 4 ? `${monat.slice(0, 3)}.` : monat}`, ab: uhr(k.ab), an: uhr(k.an), von, nach, dauer, gleis: g ? `${steig[0]} ${g}` : '',
+    striche: k.striche.map(([x, dick], i, l) => ({ x, um: !!dick && i > 0 && i < l.length - 1 })),
+    satz: `Fahrkarte vom ${d.getDate()}. ${monat}: ${f.map((a) => a.name).join(', dann ')} von ${von} um ${uhr(k.ab)} Uhr${g ? `, ${steig[1]} ${g}` : ''} nach ${nach}, Ankunft ${spaeter ? 'am nächsten Tag ' : ''}um ${uhr(k.an)} Uhr, Dauer ${dauer}`,
+  };
+}
+
+return { ALT, wahl, tafelFrage, nachtFrage, letzteGute, wegUm, wegPlan, abfahrten, tafelUm, tafelPlan, wieder, zeitplan, kleineKarte };
 })();
 const m_bruecke = (() => {
 // Was die iPhone-App vom gemeinsamen Rechenkern braucht. Läuft in JavaScriptCore, also ohne Browser und ohne Netz.
@@ -818,7 +831,7 @@ const { minuten, ortsname: ohneBahnhof, kurz, UMSTIEG_MIN, zugName, sonnenhoehe 
 const { karteAus, stapel, sammeln, summe, zustand, zugDerKarte } = m_fahrkarte;
 const { merkzettel, merkeFahrt, naechster, umgebung } = m_naechster;
 const { begleitbar, begleitung, meldungen, auffrischen, gefragt } = m_begleiten;
-const { wahl, tafelFrage, nachtFrage, letzteGute, abfahrten, zeitplan } = m_widgets;
+const { wahl, tafelFrage, nachtFrage, letzteGute, abfahrten, zeitplan, kleineKarte } = m_widgets;
 
 
 
@@ -874,6 +887,6 @@ function weg(k) {
   return { zeilen: aus, echtzeit: f.every((a) => a.live) ? 'mit Echtzeit' : f.some((a) => a.live) ? 'teils Fahrplan' : 'nur Fahrplan' };
 }
 
-return { stapel, sammeln, summe, zustand, zugDerKarte, minuten, merkzettel, merkeFahrt, naechster, begleitbar, begleitung, meldungen, auffrischen, gefragt, wahl, tafelFrage, nachtFrage, letzteGute, abfahrten, zeitplan, ortsname, istNacht, verbindungen, treffer, laufend, gewohnt, inDerNaehe, weg };
+return { stapel, sammeln, summe, zustand, zugDerKarte, minuten, merkzettel, merkeFahrt, naechster, begleitbar, begleitung, meldungen, auffrischen, gefragt, wahl, tafelFrage, nachtFrage, letzteGute, abfahrten, zeitplan, kleineKarte, ortsname, istNacht, verbindungen, treffer, laufend, gewohnt, inDerNaehe, weg };
 })();
 var ruf = (name, text) => JSON.stringify(m_bruecke[name](...JSON.parse(text)) ?? null);

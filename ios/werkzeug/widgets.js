@@ -76,3 +76,16 @@ export const tafelPlan = (d, jetzt) => plan([...d.zuege.map((z) => z.ab), ...zue
 export function wieder(blaetter, jetzt) { const b = blaetter[0], ende = blaetter.length > 1 ? blaetter.at(-1).t : Infinity; return Math.max(jetzt + 15 * MIN, Math.min(ende - 10 * MIN, jetzt + (b.leer || b.zaehlen === false ? 60 : 20) * MIN)); }
 /** Alles für WidgetKit auf einmal: die Einträge im Voraus und wann neu gefragt wird */
 export const zeitplan = (art, d, jetzt) => { const blaetter = (art === 'tafel' ? tafelPlan : wegPlan)(d, jetzt); return { blaetter, wieder: wieder(blaetter, jetzt) }; };
+
+// ---------- Fahrkarte ----------
+const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+/** Eine gesammelte Karte, klein. `striche`: [Lage 0 bis 1, Umstieg], Anfang und Ende der Fahrt zählen nicht als Umstieg. */
+export function kleineKarte(k) {
+  const f = fahrten(k), um = f.length - 1, d = new Date(k.ab), min = minuten(k.an, k.ab), dauer = min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`, monat = MONATE[d.getMonth()];
+  const steig = SCHIENE.includes(f[0].mode) ? ['Gl.', 'Gleis'] : ['Stg.', 'Steig'], g = f[0].gleisAb, von = name(k.von.name), nach = name(k.nach.name), spaeter = new Date(k.an).toDateString() !== d.toDateString();
+  return {
+    id: k.id, linien: um > 1 ? `${um} Umstiege` : f.map((a) => a.name).join(', '), datum: `${d.getDate()}. ${monat.length > 4 ? `${monat.slice(0, 3)}.` : monat}`, ab: uhr(k.ab), an: uhr(k.an), von, nach, dauer, gleis: g ? `${steig[0]} ${g}` : '',
+    striche: k.striche.map(([x, dick], i, l) => ({ x, um: !!dick && i > 0 && i < l.length - 1 })),
+    satz: `Fahrkarte vom ${d.getDate()}. ${monat}: ${f.map((a) => a.name).join(', dann ')} von ${von} um ${uhr(k.ab)} Uhr${g ? `, ${steig[1]} ${g}` : ''} nach ${nach}, Ankunft ${spaeter ? 'am nächsten Tag ' : ''}um ${uhr(k.an)} Uhr, Dauer ${dauer}`,
+  };
+}

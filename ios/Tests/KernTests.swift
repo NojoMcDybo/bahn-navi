@@ -123,21 +123,35 @@ import XCTest
             XCTAssertGreaterThan(p.eintraege.count, 2); XCTAssertEqual(p.eintraege.map(\.date), p.eintraege.map(\.date).sorted()); XCTAssertGreaterThanOrEqual(p.wieder, datum(t + 900_000))
             alle.append(("\(art)", art, p.eintraege[0])); alle.append(("\(art)-alt", art, try XCTUnwrap(p.eintraege.first { !$0.stand.isEmpty })))
         }
+        // Die letzte Fahrkarte liegt am Ende der Sammlung, der Tipp führt genau zu ihr
+        await leer(.karte, .sammlung)
+        let gesammelt = try await karten()
+        Gruppe.schreiben(Geteilt(sammlung: Array(gesammelt.prefix(2))), "app.json", ordner)
+        let letzteKarte = await Zeitplan.machen(.karte, ort: nil, ordner, t).eintraege[0]
+        guard case .karte(let kk) = letzteKarte.inhalt else { return XCTFail("keine Karte") }
+        XCTAssertEqual(kk.id, gesammelt[1].id); XCTAssertEqual(kk.linien, "RE7, RE4"); XCTAssertEqual(kk.striche.filter(\.um).count, 2)
+        let lager = Lager(), davor = lager.sammlung
+        for k in gesammelt.prefix(2) { lager.sammeln(k) }
+        lager.aufschlagen(try XCTUnwrap(kk.link)); XCTAssertEqual(lager.bereich, .sammlung); XCTAssertEqual(lager.aufgeschlagen.map(\.id), [kk.id])
+        for k in gesammelt.prefix(2) { lager.loeschen(k) }
+        lager.aufschlagen(try XCTUnwrap(kk.link)); XCTAssertEqual(lager.aufgeschlagen, []); XCTAssertEqual(lager.sammlung, davor)
+        alle.append(("karte", .karte, letzteKarte))
+        alle.append(("karte-lang", .karte, Eintrag(date: .now, inhalt: .karte(KarteInhalt(id: "x", linien: "2 Umstiege", datum: "28. Sep.", ab: "17:37", an: "23:58", von: "Garmisch-Partenkirchen Klinikum", nach: "Frankfurt Flughafen Fernbahnhof", dauer: "6 h 21 min", gleis: "", satz: "Test", striche: (0...24).map { KarteInhalt.Strich(x: Double($0) / 24, um: [7, 8, 15, 16].contains($0)) })))))
         let weg = [Stueck(linie: "RB89", min: 27), Stueck(linie: "", min: 7), Stueck(linie: "RE6", min: 46), Stueck(linie: "", min: 11), Stueck(linie: "S9", min: 16)]
         let letzte = Eintrag(date: .now, inhalt: .weg(WegInhalt(los: true, zaehlen: true, bis: t + 720_000, an: t + 7_140_000, ab: t + 720_000, wann: "um 23:10", linie: "RB89", richtung: "Paderborn", hier: "Münster", gleis: "3", steig: "Gleis", bild: "flirt3-1-privat", ziel: "in Bottrop", umstieg: "Umstieg Hamm und Essen", stelle: nil, spaet: 0, letzte: true, weg: weg)))
         let zeilen = [("S9", "Hagen", "1", false), ("RE44", "Moers", "2", false), ("RE14", "Borken", "", false), ("S9", "Recklinghausen", "3", true)].enumerated().map { Abfahrt(id: "\($0)", ab: t + Double($0) * 300_000, linie: $1.0, richtung: $1.1, gleis: $1.2, spaet: 0, dein: $1.3) }
         alle += [("zug-letzte", .zug, letzte), ("weg-letzte", .weg, letzte), ("tafel-dein", .tafel, Eintrag(date: .now, inhalt: .tafel(TafelInhalt(name: "Bottrop Hbf", klein: Array(zeilen.suffix(3)), mittel: zeilen, eins: zeilen[3]))))]
-        alle += [Leer.app, .strecke, .hier, .bahnhof, .netz, .ende].map { ("leer-\($0)", Widgetart.zug, Eintrag(date: .now, inhalt: .leer($0))) }
+        alle += [Leer.app, .strecke, .hier, .bahnhof, .netz, .ende, .sammlung].map { ("leer-\($0)", Widgetart.zug, Eintrag(date: .now, inhalt: .leer($0))) }
         for (name, art, e) in alle {
             XCTAssertFalse(e.ansage.isEmpty)
             for (licht, dunkel, farbig) in [("hell", false, true), ("dunkel", true, true), ("getoent", true, false)] {
-                for mittel in [false, true] {
+                for mittel in art == .karte ? [false] : [false, true] {
                     let s = Aussehen(dunkel: dunkel, farbig: farbig, mittel: mittel)
-                    let grund = !farbig ? Color(0x26324A) : { if case .tafel = e.inhalt { Color(0x0B0B0C) } else { s.grund } }()
+                    let grund = !farbig ? Color(0x26324A) : { () -> Color in switch e.inhalt { case .tafel: Color(0x0B0B0C); case .karte: .white; default: s.grund } }()
                     try ablegen(HomeWidget(e: e, art: art, s: s, ordner: ordner).frame(width: mittel ? 338 : 158, height: 158).background(grund).environment(\.colorScheme, dunkel ? .dark : .light), "30-\(name)-\(mittel ? "mittel" : "klein")-\(licht)")
                 }
             }
-            try ablegen(HStack { RundWidget(e: e, art: art).frame(width: 72, height: 72).background(.white.opacity(0.2), in: .circle); EckWidget(e: e, art: art).frame(width: 160, height: 72) }.padding(8).background(Color(0x26324A)).environment(\.colorScheme, .dark), "30-\(name)-sperre")
+            if art != .karte { try ablegen(HStack { RundWidget(e: e, art: art).frame(width: 72, height: 72).background(.white.opacity(0.2), in: .circle); EckWidget(e: e, art: art).frame(width: 160, height: 72) }.padding(8).background(Color(0x26324A)).environment(\.colorScheme, .dark), "30-\(name)-sperre") }
         }
     }
     private func ablegen(_ v: some View, _ name: String) throws {

@@ -183,6 +183,14 @@ struct Gedaechtnis: Codable, Equatable {
     func nochmal(_ k: Karte) async { von = k.von; nach = k.nach; zeitart = .jetzt; karte = nil; bereich = .fahren; await suchen() }
 
     // MARK: Sammlung
+    /// Die offene Karte im Reiter Sammlung
+    var aufgeschlagen: [Karte] = []
+    /// Tipp auf das Fahrkarten-Widget. Ist die Karte inzwischen gelöscht, öffnet sich nur die Sammlung.
+    func aufschlagen(_ link: URL) {
+        guard link.host() == "sammlung" else { return }
+        let id = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "karte" }?.value
+        bereich = .sammlung; aufgeschlagen = sammlung.filter { $0.id == id }
+    }
     @discardableResult func sammeln(_ k: Karte) -> Bool {
         var neu = sammlung
         if let i = neu.firstIndex(where: { $0.id == k.id }) { neu[i] = k } else { neu.append(k) }

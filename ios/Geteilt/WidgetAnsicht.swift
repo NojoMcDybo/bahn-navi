@@ -154,6 +154,32 @@ private struct WegStrich: View {
 }
 private struct Strichel: Shape { func path(in r: CGRect) -> Path { Path { p in p.move(to: .init(x: 0, y: r.midY)); p.addLine(to: .init(x: r.maxX, y: r.midY)) } } }
 
+// MARK: Fahrkarte
+/// Was auf der kleinen Karte steht, ohne Papier darunter. Schwarz und Rot auf Weiß, auch im Dunkeln.
+struct KleineKarte: View {
+    let k: KarteInhalt
+    var farbig = true
+    var body: some View {
+        let s = Aussehen(farbig: farbig)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) { Text(k.linien).font(.system(size: 13, weight: .bold)).foregroundStyle(s.rotText); Spacer(minLength: 0); Text(k.datum).foregroundStyle(s.leise).layoutPriority(1) }
+            Spacer(minLength: 2)
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 9, verticalSpacing: 2) {
+                GridRow { Text(k.ab).fixedSize(); Text(k.von).frame(maxWidth: .infinity, alignment: .leading) }
+                GridRow { Text(k.an).fixedSize(); Text(k.nach).frame(maxWidth: .infinity, alignment: .leading) }
+            }.font(.system(size: 17, weight: .bold)).monospacedDigit()
+            Spacer(minLength: 4)
+            // Umstiege sind rot und dick, so bleiben sie auch ohne Farbe zu erkennen
+            Canvas { c, g in for x in k.striche { let b = g.width * (x.um ? 0.02 : 0.008); c.fill(Path(CGRect(x: x.x * (g.width - b), y: 0, width: b, height: g.height)), with: .color(x.um && farbig ? rot : s.tinte)) } }.frame(height: 24)
+            Spacer(minLength: 6)
+            Strichel().stroke(farbig ? Color(0xB8B8BE) : .secondary, style: .init(lineWidth: 1.5, dash: [4, 3])).frame(height: 1.5).padding(.horizontal, -4)
+            Spacer(minLength: 5)
+            HStack { Text(k.dauer); Spacer(minLength: 4); Text(k.gleis) }.foregroundStyle(s.leise)
+        }.font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.55).foregroundStyle(s.tinte).dynamicTypeSize(.large)
+        .accessibilityElement(children: .ignore).accessibilityLabel(k.satz)
+    }
+}
+
 // MARK: Sperrbildschirm
 /// Drei Zeilen im Kreis
 struct RundWidget: View {
@@ -164,7 +190,7 @@ struct RundWidget: View {
             case .weg(let w) where art == .zug: Text(w.linie); (w.zaehlen ? rest(w.bis) : Text(uhr(w.bis))).font(.system(size: 17, weight: .bold)).monospacedDigit().multilineTextAlignment(.center); Text(w.los ? w.gleis.isEmpty ? "Abfahrt" : "Gl. \(w.gleis)" : "Ankunft")
             case .weg(let w): Text("da um"); Text(uhr(w.an)).font(.system(size: 20, weight: .bold)).monospacedDigit()
             case .tafel(let t): Text(t.eins.gleis.isEmpty ? t.eins.linie : "Gleis"); Text(t.eins.gleis.isEmpty ? uhr(t.eins.ab) : t.eins.gleis).font(.system(size: 24, weight: .bold))
-            case .leer: Text("Bahn"); Text("–").font(.system(size: 20, weight: .bold))
+            case .leer, .karte: Text("Bahn"); Text("–").font(.system(size: 20, weight: .bold))
             }
         }.font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.5).padding(6).dynamicTypeSize(.large)
         .accessibilityElement(children: .ignore).accessibilityLabel(e.ansage)
@@ -184,6 +210,7 @@ struct EckWidget: View {
                 w.zaehlen ? Text("\(w.los ? "los" : "da") in \(rest(w.bis))").monospacedDigit() : Text("los \(w.wann)"); if w.letzte { Text("letzte gute Fahrt") } else if !e.stand.isEmpty { Text(e.stand) }
             case .tafel(let t):
                 Text("\(uhr(t.eins.ab)) \(t.eins.linie)").font(.system(size: 16, weight: .bold)); Text(t.eins.richtung); Text(e.stand.isEmpty ? t.name : e.stand)
+            case .karte(let k): Text(k.satz).lineLimit(3)
             case .leer(let l): Text(l.titel).font(.system(size: 14, weight: .bold)).lineLimit(2); Text(l.rat).lineLimit(1)
             }
         }.font(.system(size: 14)).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading).dynamicTypeSize(.large)
@@ -201,15 +228,17 @@ extension Leer {
         case .bahnhof: "Kein Bahnhof bekannt"
         case .netz: "Gerade keine Verbindung"
         case .ende: "Keine Abfahrt gefunden"
+        case .sammlung: "Noch keine Fahrkarte"
         }
     }
     var rat: String {
         switch self {
-        case .app: "Danach steht hier dein Zug."
+        case .app: "Danach geht es hier los."
         case .strecke, .hier: "Druck in der App eine Fahrkarte, dann steht hier dein Zug."
         case .bahnhof: "Erlaub in der App den Standort oder druck eine Fahrkarte."
         case .netz: "Das Widget versucht es gleich noch einmal."
         case .ende: "In der App kannst du später suchen."
+        case .sammlung: "Druck in der App einen Fahrplan und tipp auf „Sammeln“."
         }
     }
 }
@@ -227,6 +256,7 @@ extension Eintrag {
         switch inhalt {
         case .weg(let w): w.ansage(stand)
         case .tafel(let t): "\(t.name), \(uhr(t.eins.ab)), \(t.eins.linie) nach \(t.eins.richtung)\(t.eins.gleis.isEmpty ? "" : ", Gleis \(t.eins.gleis)")\(stand.isEmpty ? "" : ", \(stand)")"
+        case .karte(let k): k.satz
         case .leer(let l): "\(l.titel). \(l.rat)"
         }
     }
@@ -240,6 +270,7 @@ struct HomeWidget: View {
         case .weg(let w) where art == .zug: ZugWidget(w: w, stand: e.stand, s: s, ort: s.farbig ? w.stelle.flatMap { Gruppe.ortsbild(an: $0, nacht: s.dunkel, ordner) } : nil)
         case .weg(let w): WegWidget(w: w, stand: e.stand, s: s)
         case .tafel(let t): TafelWidget(t: t, stand: e.stand, s: s)
+        case .karte(let k): KleineKarte(k: k, farbig: s.farbig).padding(.horizontal, 15).padding(.top, 14).padding(.bottom, 13)
         case .leer(let l): LeerWidget(l: l, stand: e.stand, s: s)
         }
     }

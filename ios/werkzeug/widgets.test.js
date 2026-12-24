@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { karteAus } from '../../fahrkarte.js';
 import { merkzettel } from '../../naechster.js';
-import { wahl, tafelFrage, nachtFrage, letzteGute, wegPlan, wegUm, abfahrten, tafelPlan, tafelUm, wieder, ALT } from './widgets.js';
+import { wahl, tafelFrage, nachtFrage, letzteGute, wegPlan, wegUm, abfahrten, tafelPlan, tafelUm, wieder, kleineKarte, ALT } from './widgets.js';
 
 const M = 60000, H = 60 * M, T = Date.parse('2026-12-28T07:21:00+01:00'), z = (m) => new Date(T + m * M).toISOString();
 const BOT = { name: 'Bottrop Hbf', lat: 51.5096, lon: 6.9369, id: '51.5096,6.9369' }, MUE = { name: 'Münster(Westf) Hbf', lat: 51.9566, lon: 7.6348, id: '51.9566,7.6348' };
@@ -52,4 +52,12 @@ test('Abfahrtstafel: ein Bahnhof, nichts doppelt, deiner immer dabei', () => {
 });
 test('Wann wieder gefragt wird: nie öfter als alle 15 Minuten', () => {
   const b = (o) => [{ zaehlen: true }, { leer: 'ende', t: T + o * M }]; assert.equal(wieder(b(500), T), T + 20 * M); assert.equal(wieder(b(12), T), T + 15 * M); assert.equal(wieder([{ zaehlen: false }], T), T + 60 * M); assert.equal(wieder([{ leer: 'strecke' }], T), T + 60 * M); assert.equal(wieder([{ name: 'x' }], T), T + 20 * M);
+});
+test('Kleine Fahrkarte: Linien, Striche, langer Name, viele Umstiege, kein Gleis, über Mitternacht', () => {
+  const x = kleineKarte(hin(8)); assert.deepEqual([x.linien, x.datum, x.ab, x.an, x.von, x.nach, x.dauer, x.gleis], ['S9, RE42', '28. Dez.', '07:29', '08:50', 'Bottrop', 'Münster', '1 h 21 min', 'Gl. 3']);
+  assert.deepEqual(x.striche.map((s) => s.um), [false, true, true, false]); assert.equal(x.satz, 'Fahrkarte vom 28. Dezember: S9, dann RE42 von Bottrop um 07:29 Uhr, Gleis 3 nach Münster, Ankunft um 08:50 Uhr, Dauer 1 h 21 min');
+  const lang = { ...MUE, name: 'Garmisch-Partenkirchen Klinikum' }, y = kleineKarte(reise(BOT, lang, leg('Bus 1', 1000, 1010, BOT, RE, { gleis: '', mode: 'BUS' }), leg('S9', 1015, 1030, RE, MUE), leg('RE2', 1040, 1050, MUE, lang)));
+  assert.deepEqual([y.linien, y.gleis, y.nach, y.dauer, y.ab, y.an], ['2 Umstiege', '', lang.name, '50 min', '00:01', '00:51']); assert.ok(!/undefined|Steig|Gleis/.test(y.satz));
+  const n = kleineKarte(reise(BOT, MUE, leg('Bus 1', 995, 1010, BOT, MUE, { gleis: '2', mode: 'BUS' }))); assert.equal(n.gleis, 'Stg. 2'); assert.match(n.satz, /Ankunft am nächsten Tag um 00:11 Uhr/); assert.equal(n.striche.some((s) => s.um), false);
+  assert.equal(kleineKarte(reise(BOT, MUE, leg('S9', 1440 * 130, 1440 * 130 + 9, BOT, MUE))).datum, '7. Mai');
 });

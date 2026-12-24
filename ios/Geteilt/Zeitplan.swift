@@ -19,11 +19,19 @@ struct WegInhalt: Decodable {
 }
 struct Abfahrt: Codable, Hashable { let id: String; let ab: Double; let linie, richtung, gleis: String; let spaet: Int; var dein: Bool? = nil }
 struct TafelInhalt: Decodable { let name: String; let klein, mittel: [Abfahrt]; let eins: Abfahrt }
-enum Widgetart: String { case zug, tafel, weg }
+/// Die zuletzt gesammelte Fahrkarte
+struct KarteInhalt: Decodable {
+    struct Strich: Decodable, Hashable { let x: Double; let um: Bool }
+    let id, linien, datum, ab, an, von, nach, dauer, gleis, satz: String
+    let striche: [Strich]
+    /// Ein Tipp öffnet genau diese Karte in der Sammlung
+    var link: URL? { var u = URLComponents(string: "bahnnavi://sammlung"); u?.queryItems = [URLQueryItem(name: "karte", value: id)]; return u?.url }
+}
+enum Widgetart: String { case zug, tafel, weg, karte }
 /// Warum nichts zu sehen ist
-enum Leer: String { case app, strecke, hier, bahnhof, netz, ende }
+enum Leer: String { case app, strecke, hier, bahnhof, netz, ende, sammlung }
 struct Eintrag: TimelineEntry {
-    enum Inhalt { case weg(WegInhalt), tafel(TafelInhalt), leer(Leer) }
+    enum Inhalt { case weg(WegInhalt), tafel(TafelInhalt), karte(KarteInhalt), leer(Leer) }
     let date: Date
     let inhalt: Inhalt
     /// „Stand 17:09“, sobald die Angaben älter als eine halbe Stunde sind
@@ -56,6 +64,10 @@ private struct Wahl: Decodable { let karte: Karte?; let von, nach: Ort?; let pla
     static func machen(_ art: Widgetart, ort: Punkt?, _ ordner: URL? = Gruppe.ordner, _ t: Double = jetzt) async -> (eintraege: [Eintrag], wieder: Date) {
         func leer(_ l: Leer, _ min: Double = 60) -> (eintraege: [Eintrag], wieder: Date) { ([Eintrag(date: datum(t), inhalt: .leer(l))], datum(t + min * 60_000)) }
         guard let g: Geteilt = Gruppe.lesen("app.json", ordner) else { return leer(.app) }
+        if art == .karte { // ändert sich nur, wenn die App etwas sammelt oder löscht, und die stößt das Widget selbst an
+            guard let k = g.sammlung.last, let x: KarteInhalt = try? Kern.ruf("kleineKarte", Kern.json(k)) else { return leer(.sammlung, 1440) }
+            return ([Eintrag(date: datum(t), inhalt: .karte(x))], datum(t + 86_400_000))
+        }
         // Der Ort aus der App gilt nur eine Stunde, danach entscheidet die Uhrzeit, wohin es geht
         let hier = ort ?? g.ort.flatMap { t - $0.t < 3_600_000 ? Punkt(lat: $0.lat, lon: $0.lon) : nil }
         guard let w: Wahl = try? Kern.ruf("wahl", Kern.json(Lage(sammlung: g.sammlung, verlauf: g.verlauf, ort: hier, jetzt: t))) else { return leer(.strecke) }

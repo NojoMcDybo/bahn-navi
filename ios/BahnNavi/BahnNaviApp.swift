@@ -19,6 +19,7 @@ struct Schale: View {
         .preferredColorScheme(lager.nacht ? .dark : .light)
         .task(id: phase) { while phase == .active, !Task.isCancelled { lager.lichtPruefen(); try? await Task.sleep(for: .seconds(30)) } }
         .task(id: phase) { while phase == .active, !Task.isCancelled { await lager.begleitung.nachsehen(); try? await Task.sleep(for: .seconds(20)) } }
+        .onOpenURL { lager.aufschlagen($0) }
         .onChange(of: lager.geteilt, initial: true) { if !Beispiel.frisch { Gruppe.teilen($1) } }
     }
 }

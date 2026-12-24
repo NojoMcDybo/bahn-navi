@@ -4,7 +4,8 @@ struct SammlungSeite: View {
     @Environment(Lager.self) private var lager
     @State private var alle = false
     var body: some View {
-        NavigationStack {
+        @Bindable var lager = lager
+        NavigationStack(path: $lager.aufgeschlagen) {
             ScrollView {
                 if !lager.sammlung.isEmpty {
                     VStack(alignment: .leading, spacing: 16) {
