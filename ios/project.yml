@@ -43,7 +43,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: de
         ITSAppUsesNonExemptEncryption: false
-        NSLocationWhenInUseUsageDescription: Bahn-Navi zeigt damit oben deinen nächsten Zug und sucht Verbindungen ab deinem Standort. Dafür fragt es den Fahrplandienst Transitous. Der letzte Standort bleibt nur auf diesem iPhone, in der Sammlung kannst du ihn löschen.
+        NSLocationWhenInUseUsageDescription: Bahn-Navi zeigt damit oben deinen nächsten Zug und sucht Verbindungen ab deinem Standort. Dafür geht der Standort an den Fahrplandienst Transitous. Die App merkt sich nur den letzten, nur auf diesem iPhone. In der Sammlung kannst du ihn löschen.
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

@@ -23,10 +23,12 @@ struct SammlungSeite: View {
                         if !alle { Text("Ein Tipp druckt die Strecke für jetzt neu.").font(.footnote).foregroundStyle(.secondary) }
                         vergessen
                     }.padding(16)
+                } else {
+                    ContentUnavailableView("Noch keine Fahrpläne", systemImage: "ticket", description: Text("Druck einen Fahrplan und tipp auf „Sammeln“, dann liegt er hier.")).padding(.top, 80)
+                    vergessen.padding(16).padding(.top, 48)
                 }
             }
             .background(Color.grund)
-            .overlay { if lager.sammlung.isEmpty { ContentUnavailableView { Label("Noch keine Fahrpläne", systemImage: "ticket") } description: { Text("Druck einen Fahrplan und tipp auf „Sammeln“, dann liegt er hier.") } actions: { vergessen.padding(.top, 24) } } }
             .navigationTitle("Sammlung").navigationDestination(for: Karte.self) { AlteKarte(karte: $0) }
         }
     }

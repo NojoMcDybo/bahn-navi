@@ -137,6 +137,9 @@ import XCTest
         let vorher = try await js(seite.ansicht, rahmen) as? Int
         XCTAssertEqual(vorher, 0, "im Datensparmodus lädt noch nichts")
         try await warte("Modell") { try await js(seite.ansicht, "return !!document.querySelector('#zug .modell canvas') && document.body.classList.contains('da')") as? Bool == true }
+        // Der Himmel im Ersatzbild ist durchsichtig, die Häuser nicht: Sonne und Mond bleiben zu sehen
+        let sicht = try await js(seite.ansicht, "const c = document.querySelector('#fueller canvas'), z = c.getContext('2d'), a = (x, y) => z.getImageData(x, y, 1, 1).data[3]; return [a(700, 5), a(700, c.height - 100)].join()") as? String
+        XCTAssertEqual(sicht, "0,255")
         szene.oeffnen(); XCTAssertTrue(szene.offen)
         try await warte("offen") { szene.stufe == .frei }
         let offen = try await js(seite.ansicht, rahmen) as? Int

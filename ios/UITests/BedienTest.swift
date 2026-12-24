@@ -138,8 +138,8 @@ import XCTest
         app.terminate(); app.launch()
         for i in 0..<8 { bild("16-wieder-\(i)"); usleep(200_000) }
         sleep(4); bild("16-wieder-steht")
-        app.tabBars.buttons["Sammlung"].tap(); XCTAssertTrue(app.buttons["Vergessen"].waitForExistence(timeout: 5)); bild("16-vergessen")
-        app.buttons["Vergessen"].tap(); XCTAssertTrue(app.buttons["Vergessen"].waitForNonExistence(timeout: 5))
+        app.tabBars.buttons["Sammlung"].tap(); XCTAssertTrue(app.buttons["Vergessen"].waitForExistence(timeout: 5)); sleep(1); bild("16-vergessen")
+        app.buttons["Vergessen"].tap(); XCTAssertTrue(app.buttons["Vergessen"].waitForNonExistence(timeout: 5)); XCTAssertTrue(app.staticTexts["Noch keine Fahrpläne"].exists)
     }
     /// Ohne Netz: der gewohnte Zug mit ehrlicher Zeile statt eines fremden ICE.
     func testOhneNetz() {

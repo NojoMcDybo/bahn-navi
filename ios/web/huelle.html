@@ -17,14 +17,13 @@
   .zuglage { position: absolute; left: 0; top: calc(-218 * var(--e)); height: calc(280 * var(--e)); width: 100%; } .zuglage svg { stroke: none; }
   .modell, .modell canvas { position: absolute; } .modell { margin-top: calc(218 * var(--e)); } .modell canvas { top: 0; }
   .zuglage .zugbild { position: absolute; top: calc(138.6 * var(--e)); left: calc(var(--w) * .8 - var(--l) * var(--e)); width: calc(var(--l) * var(--e)); height: calc(80 * var(--e)); overflow: visible; }
-  /* Ersatzbild: Weiß (nachts Schwarz) ist darin durchsichtig, dahinter bleiben Himmel und Sonne */
-  .misch { mix-blend-mode: darken; } .nacht .misch { mix-blend-mode: lighten; } #fueller { position: absolute; left: 0; width: 100%; transform-origin: 50% 100%; } #fueller img { position: absolute; left: 0; bottom: 0; height: auto; max-width: none; }
+  #fueller { position: absolute; left: 0; width: 100%; transform-origin: 50% 100%; } #fueller > * { position: absolute; left: 0; bottom: 0; height: auto; max-width: none; }
   .boden { position: absolute; left: -100vw; width: 400vw; top: 0; height: 200vh; background: var(--boden); }
   iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; z-index: 0; color-scheme: normal; } .frei #buehne, .echt #buehne { visibility: hidden; }
 </style>
 </head>
 <body>
-<div id="hinten" aria-hidden="true"><div id="himmel"><span id="gestirn"></span></div><div class="szene misch"><div id="fueller"></div></div><div class="szene"><div class="boden"></div></div></div>
+<div id="hinten" aria-hidden="true"><div id="himmel"><span id="gestirn"></span></div><div class="szene"><div id="fueller"></div></div><div class="szene"><div class="boden"></div></div></div>
 <div id="buehne" aria-hidden="true"><div class="szene"><div id="zug" class="zuglage"></div></div></div>
 <script type="module" src="huelle.js"></script>
 </body>

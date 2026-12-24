@@ -111,7 +111,7 @@ struct Fahren: View {
                     .background(alignment: .top) { Himmel.boden.frame(height: m.leiste + 40) } // reicht bis unter die runden Ecken des Pults
             }.contentShape(.rect)
         }
-        .buttonStyle(.plain).disabled(lager.zug?.tripId == nil).accessibilityHint("Zeigt den Zug in 3D")
+        .buttonStyle(Bildknopf()).disabled(lager.zug?.tripId == nil).accessibilityHint("Zeigt den Zug in 3D")
     }
     private var anzeige: some View {
         let z = lager.zug, spaet = z?.spaetAb ?? 0, leise = Color.white.opacity(0.7), von = Kern.ortsname(z?.von ?? "")
@@ -398,3 +398,5 @@ private struct Scheibe: View, Animatable {
         .padding(.horizontal, 3).frame(width: 63, height: 44)
     }
 }
+/// Ohne Abfahrt gibt es nichts zu öffnen, die Zeile darüber bleibt trotzdem gut lesbar.
+private struct Bildknopf: ButtonStyle { func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.75 : 1) } }

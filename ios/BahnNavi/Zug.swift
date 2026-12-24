@@ -18,7 +18,7 @@ struct Ersatzbild: View {
         if let bild = passt ? eigen?.1 : Ortsbild.mitgeliefert(nacht: schema == .dark) {
             let w: CGFloat = (passt ? weite : 1120 / 12.5) * e * 10, h = w * bild.size.height / bild.size.width
             Image(uiImage: bild).resizable().frame(width: w, height: h).offset(y: ruhe - h).frame(width: breit, alignment: .leading)
-                .blendMode(schema == .dark ? .lighten : .darken) // Weiß (nachts Schwarz) ist darin durchsichtig, dahinter bleiben Himmel und Sonne
+                .blendMode(passt ? .normal : schema == .dark ? .lighten : .darken) // Der Himmel im Bild ist durchsichtig, im eigenen schon durch huelle.js. Dahinter bleibt die Sonne.
         }
     }
 }

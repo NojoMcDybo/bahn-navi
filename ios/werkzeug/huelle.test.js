@@ -9,12 +9,14 @@ const lies = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\
 const MASS = { w: 400, h: 870, e: 1.27, ruhe: 300, oben: 62, unten: 34, nacht: false };
 const zug = (tripId, voll = 'ICE 1', mehr = {}) => ({ tripId, ab: 5, name: voll, voll, mode: voll[0] === 'S' ? 'SUBURBAN' : voll[0] === 'R' ? 'REGIONAL_RAIL' : 'HIGHSPEED_RAIL', ort: { lat: 51.45, lon: 7 }, ...mehr }), karte = (id, ...trips) => ({ id, abschnitte: trips.flatMap((t) => [{ art: 'fuss', min: 3 }, { art: 'fahrt', tripId: t, von: 'A', nach: 'B', ab: 7 }]) });
 
+let PUNKTE = new Uint8ClampedArray(0);
 /** Eine Hülle mit Elementen, die nichts von selbst tun. `lauf(ms)` stellt die Uhr weiter und sieht alle 10 ms nach, was zu sehen ist. */
 function bauen(t, { ruhig = false, modell = 0 } = {}) {
   mock.timers.enable({ apis: ['setTimeout'] }); t.after(() => mock.timers.reset());
   const app = [], hoeren = [], ids = {}, gemalt = []; let zeit = 0;
   const neu = (art) => {
     const k = new Set(), e = { art, kinder: [], post: [], laeufe: [], style: { setProperty() {} }, addEventListener() {}, decode: async () => {}, getBoundingClientRect: () => ({ width: 900 }), get firstChild() { return e.kinder[0]; } };
+    if (art === 'canvas') Object.assign(e, { getContext: () => ({ drawImage() {}, getImageData: () => ({ data: PUNKTE }), putImageData() {} }), toDataURL: () => 'data:ohne-himmel' });
     e.classList = { add: (...x) => x.forEach((y) => k.add(y)), remove: (...x) => x.forEach((y) => k.delete(y)), contains: (x) => k.has(x), toggle: (x, an) => (an ? k.add(x) : k.delete(x)) };
     e.remove = () => { if (e.eltern) e.eltern.kinder = e.eltern.kinder.filter((x) => x !== e); e.eltern = null; }; const nimm = (x) => { x.remove(); x.eltern = e; };
     e.append = (x) => { nimm(x); e.kinder.push(x); }; e.replaceChildren = (...x) => { for (const y of e.kinder) y.eltern = null; e.kinder = []; x.forEach(e.append); }; e.before = (x) => { x.remove(); x.eltern = e.eltern; e.eltern.kinder.splice(e.eltern.kinder.indexOf(e), 0, x); };
@@ -40,7 +42,7 @@ function bauen(t, { ruhig = false, modell = 0 } = {}) {
 async function steht(t, o) { const f = bauen(t, o); f.h.zeigen(zug('1'), karte('a', '1', '2'), false); await f.lauf(1300); f.rahmen[0].sag({ bereit: true }); await f.lauf(2500); assert.equal(f.klasse.contains('echt'), true); return f; }
 
 test('Vom ersten Bild an steht das Ersatzbild, dann fährt das Modell ein, dann übernimmt der echte Ort', async (t) => {
-  const f = bauen(t); await f.lauf(20); assert.equal(f.ersatz(), true); assert.equal(f.ids.fueller.firstChild.src, 'bilder/ort-tag.webp'); f.film.length = 0;
+  const f = bauen(t); await f.lauf(20); assert.equal(f.ersatz(), true); assert.equal(f.ids.fueller.firstChild.von, 'bilder/ort-tag.webp'); f.film.length = 0;
   f.h.zeigen(zug('1'), karte('a', '1', '2'), false); await f.lauf(20); const [r] = f.rahmen; assert.equal(f.zug(), true); assert.deepEqual([f.gemalt[0].spitze, f.gemalt[0].schiene, f.gemalt[0].je], [320, 300, 12.7]);
   assert.deepEqual(JSON.parse(new URL(r.src, 'http://x').searchParams.get('route')), [['1', 'A', 'B', 7], ['2', 'A', 'B', 7]]);
   r.sag({ bereit: true }); await f.lauf(700); assert.notEqual(r.style.opacity, 1, 'der Zug fährt noch ein'); await f.lauf(600); assert.equal(r.style.opacity, 1); assert.equal(r.style.mixBlendMode, 'darken');
@@ -107,10 +109,17 @@ test('Bewegung reduzieren: sofort umschalten, aber erst mit fertigem Bild', asyn
 });
 test('Der Ort von eben ist das Ersatzbild von morgen, und auf anderen Reitern geht der echte zu', async (t) => {
   const f = await steht(t), [r] = f.rahmen; await f.lauf(1500); assert.ok(r.post.some((p) => p.knipsen)); r.sag({ ortsbild: { bild: 'data:x', je: 12.7, b: 400, dunkel: 0 } }); await f.lauf(20);
-  assert.deepEqual(f.app.at(-1), { ortsbild: { bild: 'data:x', je: 12.7, b: 400 }, nacht: false }); assert.equal(f.ids.fueller.firstChild.src, 'data:x'); f.film.length = 0;
+  assert.deepEqual(f.app.at(-1), { ortsbild: { bild: 'data:ohne-himmel', je: 12.7, b: 400 }, nacht: false }); assert.equal(f.ids.fueller.firstChild.von, 'data:ohne-himmel'); f.film.length = 0;
   f.h.reiter(false); await f.lauf(50); assert.equal(f.rahmen.length, 0); assert.equal(f.zug(), true); f.h.reiter(true); await f.lauf(400); assert.equal(f.rahmen.length, 1); f.nieLeer();
-  f.h.mass({ ...MASS, w: 900 }); await f.lauf(20); assert.equal(f.ids.fueller.firstChild.src, 'bilder/ort-tag.webp', 'zu schmal für das neue Maß'); f.h.fueller(null, null);
+  f.h.mass({ ...MASS, w: 900 }); await f.lauf(20); assert.equal(f.ids.fueller.firstChild.von, 'bilder/ort-tag.webp', 'zu schmal für das neue Maß'); f.h.fueller(null, null);
 });
 test('Maße und Dauer sind dieselben wie in start.js', () => {
   const web = lies('../../start.js'); for (const s of ['const DAUER = 1500', '({ je: M.e * 10, kopf: M.w * 0.3, y: M.ruhe, hoch: Math.ceil(M.ruhe) + 4, auge: 5, ...farben() })', '({ je: M.e * 16, kopf: M.w * 0.3, y: M.h / 2, hoch: 0, auge: 5, ...farben() })', 'sonne: M.ruhe * 0.4', 'zugmodell(art, lack, { je: k.je, spitze: M.w / 2 + k.kopf, schiene: M.ruhe, b: M.w, h: M.h, auge: k.auge, dunkel: k.dunkel })', 'je: 12.5, b: 1120']) assert.ok(web.includes(s) && CODE.includes(s), s);
+});
+test('Der Himmel im Ersatzbild ist durchsichtig, über dem Himmel sieht es gleich aus', async (t) => {
+  for (const [nacht, himmel, haus, zart] of [[false, [255, 255, 255], [165, 165, 173], [248, 250, 251]], [true, [20, 20, 22], [84, 84, 92], [27, 26, 28]]]) await t.test(nacht ? 'nachts' : 'tags', async (t) => {
+    PUNKTE = new Uint8ClampedArray([himmel, haus, zart].flatMap((x) => [...x, 255])); t.after(() => { PUNKTE = new Uint8ClampedArray(0); });
+    const f = bauen(t); f.h.mass({ ...MASS, nacht }); await f.lauf(20); const p = [0, 1, 2].map((i) => [...PUNKTE.slice(i * 4, i * 4 + 4)]);
+    assert.equal(p[0][3], 0); assert.deepEqual(p[1], [...haus, 255]); assert.ok(p[2][3] > 0 && p[2][3] < 255); zart.forEach((x, j) => assert.ok(Math.abs((p[2][j] * p[2][3] + himmel[j] * (255 - p[2][3])) / 255 - x) <= 1));
+  });
 });

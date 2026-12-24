@@ -17,11 +17,24 @@ const pausen = () => { if (welt?.kopf && !welt.offen) sende({ ruht: ruht || RUHI
 
 // ---------- Ersatzbild ----------
 let F = {}, fuellerNr = 0, fuellung = null; // F: zuletzt gesehene Orte { tag, nacht }, die App bewahrt sie auf
+const bildLaden = async (src) => { const b = Object.assign(document.createElement('img'), { alt: '', src }); await b.decode().catch(() => {}); return b; };
+/** Der Himmel im Bild wird durchsichtig, dahinter bleiben Sonne und Mond. start.css mischt dafür (.misch), aber WebKit deckt sie dabei zu. Über dem Himmel sieht es danach genau gleich aus. */
+function ohneHimmel(bild, nacht) {
+  try {
+    const c = Object.assign(document.createElement('canvas'), { width: bild.naturalWidth, height: bild.naturalHeight }), z = c.getContext('2d'), h = nacht ? [20, 20, 22] : [255, 255, 255]; z.drawImage(bild, 0, 0);
+    const p = z.getImageData(0, 0, c.width, c.height), d = p.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const a = (nacht ? Math.max(d[i] - h[0], d[i + 1] - h[1], d[i + 2] - h[2]) : 255 - Math.min(d[i], d[i + 1], d[i + 2])) / 14; if (a >= 1) continue; // ab 14 Stufen Abstand gehört es zum Ort
+      for (let j = 0; j < 3; j++) d[i + j] = a > 0 ? h[j] + (d[i + j] - h[j]) / a : 0; d[i + 3] = 255 * Math.max(0, a);
+    }
+    z.putImageData(p, 0, 0); return c;
+  } catch (e) { console.warn('Himmel nicht entfernt', e); return bild; }
+}
 /** Hinter dem Zug steht vom ersten Moment an etwas. Neue Maße gelten sofort, ein anderes Bild erst, wenn es entpackt ist, sonst wäre kurz nur Himmel da. */
 async function fuellerStellen() {
   if (!M) return; const nr = ++fuellerNr, art = M.nacht ? 'nacht' : 'tag', f = $('fueller'), je = M.e * 10, eigen = F[art], x = eigen && (eigen.b / eigen.je) * je >= M.w - 1 ? eigen : { bild: `bilder/ort-${art}.webp`, je: 12.5, b: 1120 };
   Object.assign(f.style, { height: `${30 * je}px`, top: `${-30 * je}px` }); let bild = f.firstChild;
-  if (bild?.von !== x.bild) { bild = Object.assign(document.createElement('img'), { alt: '', von: x.bild, src: x.bild }); await bild.decode().catch(() => {}); if (nr !== fuellerNr) return; f.replaceChildren(bild); }
+  if (bild?.von !== x.bild) { bild = await bildLaden(x.bild); if (x !== eigen) bild = ohneHimmel(bild, art === 'nacht'); bild.von = x.bild; if (nr !== fuellerNr) return; f.replaceChildren(bild); }
   bild.style.width = `${(x.b / x.je) * je}px`; klasse.toggle('nacht', M.nacht); klasse.add('da');
 }
 const fuellen = (an, ms = 0) => { fuellung?.cancel(); fuellung = null; if (ms || !an) fuellung = bewege($('fueller'), [{ transform: `scaleY(${an ? 0 : 1})` }, { transform: `scaleY(${an ? 1 : 0})` }], { duration: ms || 1, easing: 'cubic-bezier(.5,0,.3,1)' }); };
@@ -133,10 +146,14 @@ async function schwenken(ich) {
   await durch; if (welt !== ich) return; if (nahtlos) return daheim(ich);
   ich.rahmen.style.opacity = 0; ich.rahmen.style.mixBlendMode = ''; ich.steht = false; fuellen(1); daheim(ich); abloesen(ich); // Zug und Ersatzbild stehen davor
 }
+async function merken({ dunkel, bild, je, b }) {
+  const c = ohneHimmel(await bildLaden(bild), dunkel); if (!c.toDataURL) return; const x = { bild: c.toDataURL(), je, b };
+  F[dunkel ? 'nacht' : 'tag'] = x; app({ ortsbild: x, nacht: !!dunkel }); if (klasse.contains('echt')) fuellerStellen();
+}
 addEventListener('message', ({ origin, source, data: d }) => {
   if (origin !== location.origin || !welt || source !== welt.rahmen.contentWindow) return;
   if (d === 'zu') zurueck(); else if (d?.bereit) welt.melden(d); else if (d?.wo !== undefined) app({ trip: welt.trip, wo: d.wo }); else if (d?.heim !== undefined) welt.heim?.(d.heim); else if (d?.draussen) welt.durch?.();
-  else if (d?.ortsbild) { const { dunkel, ...x } = d.ortsbild; F[dunkel ? 'nacht' : 'tag'] = x; app({ ortsbild: x, nacht: !!dunkel }); if (klasse.contains('echt')) fuellerStellen(); } // der Ort von eben ist das Ersatzbild von morgen, gewechselt wird nur, solange der echte davorsteht
+  else if (d?.ortsbild) { merken(d.ortsbild); } // der Ort von eben ist das Ersatzbild von morgen, gewechselt wird nur, solange der echte davorsteht
 });
 
 window.huelle = {
