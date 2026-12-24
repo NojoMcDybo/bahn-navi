@@ -157,22 +157,24 @@ import XCTest
         XCTAssertTrue(app.buttons["Nicht mehr begleiten"].waitForExistence(timeout: 8)); sleep(1); bild("18-begleitet")
         XCUIDevice.shared.press(.home); sleep(5)
         // Beim ersten Mal lädt der Simulator die Insel langsam, einmal waren es 50 Sekunden
-        let ende = Date.now + 90; while !inselGefuellt(), Date.now < ende { sleep(2) }
-        XCTAssertTrue(inselGefuellt(), "zugeklappte Insel ist leer"); ganz("18-insel")
+        let ende = Date.now + 90; var gefuellt = 0
+        while gefuellt < 2, Date.now < ende { sleep(2); gefuellt = inselGefuellt() ? gefuellt + 1 : 0 } // zweimal, sonst zählt das Ausklappen
+        XCTAssertEqual(gefuellt, 2, "zugeklappte Insel ist leer"); ganz("18-insel")
         brett.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.2); sleep(2); ganz("18-insel-offen")
         let sperren = NSSelectorFromString("pressLockButton") // nicht öffentlich, nur für das Bild
         XCUIDevice.shared.press(.home); if XCUIDevice.shared.responds(to: sperren) { XCUIDevice.shared.perform(sperren) }; sleep(2); XCUIDevice.shared.press(.home); sleep(3); ganz("18-sperrbildschirm")
         app.activate(); if !app.buttons["Nicht mehr begleiten"].waitForExistence(timeout: 8) { brett.swipeUp(); app.activate() }
         tippe("Nicht mehr begleiten", 10); XCTAssertTrue(app.buttons["Begleiten"].waitForExistence(timeout: 5))
     }
-    /// Steht links in der zugeklappten Insel etwas Helles?
+    /// Steht links in der zugeklappten Insel etwas Helles auf Schwarz? Ohne Schwarz ist es das Hintergrundbild.
     private func inselGefuellt() -> Bool {
         guard let b = XCUIScreen.main.screenshot().image.cgImage, let c = CGContext(data: nil, width: 40, height: 8, bitsPerComponent: 8, bytesPerRow: 40, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { return false }
         let w = CGFloat(b.width), h = CGFloat(b.height)
-        guard let teil = b.cropping(to: CGRect(x: w * 0.22, y: h * 0.027, width: w * 0.12, height: h * 0.02)) else { return false }
+        guard let teil = b.cropping(to: CGRect(x: w * 0.19, y: h * 0.027, width: w * 0.15, height: h * 0.02)) else { return false }
         c.draw(teil, in: CGRect(x: 0, y: 0, width: 40, height: 8))
         guard let d = c.data else { return false }
-        return UnsafeRawBufferPointer(start: d, count: 320).contains { $0 > 128 }
+        let grau = UnsafeRawBufferPointer(start: d, count: 320)
+        return grau.contains { $0 > 128 } && grau.contains { $0 < 20 }
     }
     private func ganz(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
 
