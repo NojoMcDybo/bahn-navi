@@ -15,7 +15,7 @@ test('Eine Fahrt mit Umstieg: gleis, zug, raus, gleis, zug, raus, da', () => {
   const k = REISE(); assert.deepEqual([-12, 0, 13.9, 14, 16, 33, 112, 114].map((m) => bei(k, m).da.art), ['gleis', 'zug', 'zug', 'raus', 'gleis', 'zug', 'raus', 'da']);
   const vor = bei(k, -12).da; assert.deepEqual([vor.titel, vor.zusatz, vor.gleis, vor.bis, vor.p, vor.vorbei, vor.halte], ['S9 nach Essen', 'ab Bottrop, pünktlich', 'Gleis 1', T, 0, 0, 5]);
   const im = bei(k, 8).da; assert.deepEqual([im.titel, im.zusatz, im.bis, im.p, im.vorbei], ['Aussteigen in Essen', 'um 17:19, pünktlich', T + 16 * M, 0.5, 3]);
-  const raus = bei(k, 15).da; assert.deepEqual([raus.titel, raus.zusatz, raus.bis], ['Jetzt raus: Essen', 'Dann RE6 um 17:36 von Gleis 1', T + 16 * M]);
+  const raus = bei(k, 15).da; assert.deepEqual([raus.titel, raus.zusatz, raus.kurz, raus.bis], ['Jetzt raus: Essen', 'Dann RE6 um 17:36 von Gleis 1', 'RE6 17:36, Gl. 1', T + 16 * M]); assert.equal(bei(k, 113).da.kurz, 'Dann 15 min zu Fuß'); assert.equal(vor.kurz, vor.zusatz);
   const um = bei(k, 21).da; assert.deepEqual([um.titel, um.zusatz, um.linie, um.spaet, um.bis], ['RE6 nach Köln', 'ab Essen, 4 min später', 'RE6', 4, T + 33 * M]);
   const da = bei(k, 200).da; assert.deepEqual([da.titel, da.zusatz, da.p, da.vorbei, da.halte, da.bis], ['Angekommen in Köln', '15 min zu Fuß ab Köln', 1, 2, 2, null]);
 });
@@ -29,7 +29,7 @@ test('Unbekanntes Gleis, Bus und nur Fahrplan werden gesagt', () => {
 });
 test('Kurze Fahrt, knapper und verpasster Anschluss, Ausfall', () => {
   assert.deepEqual(lagen(karte(fahrt('S1', 0, RAUS, 'a', 'b'))).map((l) => l.art), ['gleis', 'raus', 'da']);
-  assert.match(bei(karte(fahrt('S1', 0, 10, 'a', 'b'), fahrt('S2', 12, 30, 'b', 'c')), 9).da.zusatz, /, knapp$/);
+  const eng = bei(karte(fahrt('S1', 0, 10, 'a', 'b'), fahrt('S2', 12, 30, 'b', 'c')), 9).da; assert.match(eng.zusatz, /, knapp$/); assert.equal(eng.kurz, 'Knapp: S2 17:15, Gl. 1');
   const weg = karte(fahrt('S1', 0, 10, 'a', 'b'), fahrt('S2', 8, 30, 'b', 'c')); assert.equal(bei(weg, 5).da.zusatz, 'Anschluss S2 verpasst'); const x = bei(weg, 11);
   assert.deepEqual([x.da.art, x.da.titel, x.da.bis, x.dann], ['stopp', 'Anschluss S2 verpasst', null, null]); assert.equal(bei(weg, 500).da.art, 'stopp', 'nie „Angekommen“, wenn der Anschluss weg war');
   const aus = REISE(); aus.abschnitte[1].ausfall = true; assert.equal(bei(aus, 9).da.zusatz, 'RE6 fällt aus'); assert.equal(bei(aus, 20).da.titel, 'RE6 fällt aus'); aus.abschnitte[0].ausfall = true; assert.equal(bei(aus, -5).da.titel, 'S9 fällt aus');

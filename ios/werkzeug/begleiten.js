@@ -34,7 +34,9 @@ function zeigen(k, l, jetzt) {
   const f = fahrten(k), a = f[l.i], next = f[l.i + 1], h = halte(k, l.i), zahl = Math.min(h.length, 14); // mehr Löcher passen nicht auf die Karte
   const fertig = l.art === 'da' ? h.length : l.art === 'gleis' || l.art === 'stopp' ? 0 : h.filter((x) => x <= jetzt).length, fuss = k.abschnitte.at(-1).art === 'fuss' ? k.abschnitte.at(-1).min : 0;
   const raus = l.art === 'zug' || l.art === 'raus', spaet = raus || l.art === 'da' ? a.spaetAn : a.spaetAb, wo = raus ? gleis(a, a.gleisAn) : l.art === 'gleis' ? gleis(a, a.gleisAb) : '';
-  const weiter = !next ? (fuss ? `Dann ${fuss} min zu Fuß` : 'Dann bist du am Ziel') : next.ausfall ? `${next.name} fällt aus` : next.ab < a.an ? `Anschluss ${next.name} verpasst` : `Dann ${next.name} um ${uhr(next.ab)}${next.gleisAb ? ` von ${gleis(next, next.gleisAb)}` : ''}${minuten(next.ab, a.an) < UMSTIEG_MIN ? ', knapp' : ''}`;
+  const eng = !!next && !next.ausfall && minuten(next.ab, a.an) < UMSTIEG_MIN; // „Knapp“ steht vorn, damit es nie abgeschnitten wird
+  const weiter = !next ? (fuss ? `Dann ${fuss} min zu Fuß` : 'Dann bist du am Ziel') : next.ausfall ? `${next.name} fällt aus` : next.ab < a.an ? `Anschluss ${next.name} verpasst` : `Dann ${next.name} um ${uhr(next.ab)}${next.gleisAb ? ` von ${gleis(next, next.gleisAb)}` : ''}${eng ? ', knapp' : ''}`;
+  const kurz = l.art === 'raus' && next && !next.ausfall && next.ab >= a.an ? `${eng ? 'Knapp: ' : ''}${next.name} ${uhr(next.ab)}${next.gleisAb ? `, ${gleis(next, next.gleisAb).replace('Gleis', 'Gl.').replace('Steig', 'Stg.')}` : ''}` : null;
   const [titel, zusatz] = {
     gleis: [`${a.name}${a.richtung ? ` nach ${a.richtung}` : ''}`, `ab ${name(a.von)}, ${spaeter(a, a.spaetAb)}${wo ? '' : ', Gleis noch offen'}`],
     zug: [`Aussteigen in ${name(a.nach)}`, next && (next.ausfall || next.ab < a.an) ? weiter : `um ${uhr(a.an)}, ${spaeter(a, a.spaetAn)}`],
@@ -42,7 +44,7 @@ function zeigen(k, l, jetzt) {
     stopp: [a.ausfall ? `${a.name} fällt aus` : `Anschluss ${a.name} verpasst`, 'Such in der App eine neue Verbindung'],
     da: [`Angekommen in ${name(k.nach.name)}`, fuss ? `${fuss} min zu Fuß ab ${name(a.nach)}` : `um ${uhr(a.an)}, ${spaeter(a, a.spaetAn)}`],
   }[l.art];
-  return { art: l.art, bis: l.bis, titel, zusatz, linie: a.name, richtung: a.richtung ?? '', bild: zugbild(a), von: name(a.von), nach: name(a.nach), ab: a.ab, an: a.an, spaet: Math.max(0, spaet ?? 0), gleis: wo,
+  return { art: l.art, bis: l.bis, titel, zusatz, kurz: kurz ?? zusatz, linie: a.name, richtung: a.richtung ?? '', bild: zugbild(a), von: name(a.von), nach: name(a.nach), ab: a.ab, an: a.an, spaet: Math.max(0, spaet ?? 0), gleis: wo,
     p: l.art === 'da' ? 1 : raus ? Math.round(Math.min(1, Math.max(0, (jetzt - a.ab) / Math.max(1, a.an - a.ab))) * 100) / 100 : 0, halte: zahl, vorbei: Math.min(zahl, Math.round((fertig * zahl) / h.length)) };
 }
 /** Was jetzt gilt, und als `dann` die nächste Lage: Auf sie wechselt iOS ohne die App, aber nur ein einziges Mal. */

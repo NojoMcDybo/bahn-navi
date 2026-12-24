@@ -108,6 +108,14 @@ import XCTest
         XCTAssertEqual(Kern.begleitung(k, ab1 + 9 * min)?.da.art, .zug); XCTAssertEqual(Kern.begleitung(k, an2)?.da.art, .da)
         XCTAssertEqual(Kern.auffrischen(k, "{}")?.id, k.id)
     }
+    /// Minuten statt „11:59“, das liest sich wie eine Uhrzeit
+    func testRestzeitInMinuten() {
+        let d = Date(timeIntervalSince1970: 1_800_000_000)
+        for (min, text) in [(0.0, "0 min"), (0.9, "0 min"), (1, "1 min"), (12.5, "12 min"), (59.9, "59 min"), (117, "1 h 57 min")] {
+            XCTAssertEqual(dauerform.format(d..<d.addingTimeInterval(min * 60)).replacingOccurrences(of: "\u{A0}", with: " ").replacingOccurrences(of: "\u{202F}", with: " "), text)
+        }
+        XCTAssertTrue(mitStunde(jetzt + 3_600_000)); XCTAssertFalse(mitStunde(jetzt + 3_500_000))
+    }
     /// Widgets vom gemeinsamen Ordner bis zum Bild: leere Zustände, Einträge im Voraus, hell, dunkel und getönt
     func testWidgetsInJederLage() async throws {
         let ordner = URL.temporaryDirectory.appending(path: UUID().uuidString), t = jetzt
@@ -139,7 +147,7 @@ import XCTest
         for k in gesammelt.prefix(2) { lager.loeschen(k) }
         lager.aufschlagen(try XCTUnwrap(kk.link)); XCTAssertEqual(lager.aufgeschlagen, []); XCTAssertEqual(lager.sammlung, davor)
         if case .karte(let d) = await Zeitplan.machen(.druck, ort: nil, ordner, t).eintraege[0].inhalt { XCTAssertEqual(d.id, kk.id) } else { XCTFail("keine Karte im Schlitz") }
-        let lang = KarteInhalt(id: "x", linien: "2 Umstiege", datum: "28. Sep.", ab: "17:37", an: "23:58", von: "Garmisch-Partenkirchen Klinikum", nach: "Frankfurt Flughafen Fernbahnhof", dauer: "6 h 21 min", gleis: "", satz: "Test", striche: (0...24).map { KarteInhalt.Strich(x: Double($0) / 24, um: [7, 8, 15, 16].contains($0)) })
+        let lang = KarteInhalt(id: "x", linien: "2 Umstiege", datum: "28. Sep.", tag: "28.9.", ab: "17:37", an: "23:58", von: "Garmisch-Partenkirchen Klinikum", nach: "Frankfurt Flughafen Fernbahnhof", dauer: "6 h 21 min", gleis: "", satz: "Test", striche: (0...24).map { KarteInhalt.Strich(x: Double($0) / 24, um: [7, 8, 15, 16].contains($0)) })
         for art in [Widgetart.karte, .druck] {
             alle += [("\(art)", art, letzteKarte), ("\(art)-lang", art, Eintrag(date: .now, inhalt: .karte(lang)))]
             // Das kleinste Widget, das es gibt (iPhone SE)

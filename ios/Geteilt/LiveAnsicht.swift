@@ -10,11 +10,6 @@ private struct Haken: Shape {
 private struct Pfeil: Shape {
     func path(in r: CGRect) -> Path { Path { p in p.move(to: .init(x: 0, y: r.midY)); p.addLine(to: .init(x: r.maxX, y: r.midY)); p.move(to: .init(x: r.maxX - r.height / 2, y: 0)); p.addLine(to: .init(x: r.maxX, y: r.midY)); p.addLine(to: .init(x: r.maxX - r.height / 2, y: r.maxY)) } }
 }
-/// Zählt von selbst weiter, auch wenn die App zu ist
-private struct Rest: View {
-    let bis: Double
-    var body: some View { let ziel = datum(bis); Text(timerInterval: min(.now, ziel)...ziel, countsDown: true, showsHours: true).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5) }
-}
 /// Der Zug von der Seite, vorab gemalt aus dem 3D-Modell (zugbilder.mjs): die vorderen 75 Meter, 380 mal 42 Punkte, Spitze rechts, 5 Punkte Luft davor.
 /// Zugeschnitten auf die Größe, in der er erscheint: Ist ein Bild größer als seine Fläche, startet iOS die Live-Aktivität womöglich nicht.
 enum Zugbilder {
@@ -50,13 +45,13 @@ struct LiveKarte: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Text(l.linie).font(.system(size: 14, weight: .bold)).foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 2).background(Color(0xD70015), in: .rect(cornerRadius: 5))
+                    Text(l.linie).schrift(14, .bold).foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 2).background(Color(0xD70015), in: .rect(cornerRadius: 5))
                     Spacer(minLength: 8)
                     Text(veraltet ? "Stand \(uhr(stand.stand))" : l.richtung.isEmpty ? "" : "nach \(l.richtung)").foregroundStyle(leise)
                 }
                 Spacer(minLength: 4)
                 if l.art == .raus || l.art == .stopp {
-                    Text(l.titel).font(.system(size: 20, weight: .bold)); Text(l.zusatz).font(.system(size: 14)).foregroundStyle(leise)
+                    Text(l.titel).schrift(20, .bold); Text(l.zusatz).schrift(14).foregroundStyle(leise)
                 } else {
                     HStack(spacing: 8) {
                         halt(l.ab, l.von, .leading)
@@ -67,35 +62,35 @@ struct LiveKarte: View {
                 Spacer(minLength: 4)
                 Lochung(halte: l.halte, vorbei: l.vorbei)
             }
-            .font(.system(size: 13)).padding(.vertical, 13).padding(.leading, 16).padding(.trailing, 12)
+            .schrift(13).padding(.vertical, 13).padding(.leading, 16).padding(.trailing, 12)
             Perforation().stroke(Color(0xB8B8BE), style: .init(lineWidth: 2, dash: [5, 5])).frame(width: 2).padding(.vertical, 12)
                 .overlay(alignment: .top) { kerbe.offset(y: -9) }.overlay(alignment: .bottom) { kerbe.offset(y: 9) }
             abriss(l).padding(6).frame(width: 92)
         }
-        .lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(tinte).frame(height: 148).background(.white).clipped().dynamicTypeSize(.large)
+        .lineLimit(1).foregroundStyle(tinte).frame(height: 148).background(.white).clipped().dynamicTypeSize(.large)
         .accessibilityElement(children: .ignore).accessibilityLabel(l.ansage(veraltet: veraltet, stand: stand.stand))
     }
     private var kerbe: some View { Circle().fill(Color(0xC9C9CF)).frame(width: 18, height: 18) }
     private func halt(_ t: Double, _ ort: String, _ seite: HorizontalAlignment) -> some View {
-        VStack(alignment: seite, spacing: 0) { Text(uhr(t)).font(.system(size: 22, weight: .bold)).monospacedDigit(); Text(ort).foregroundStyle(leise) }.frame(maxWidth: .infinity, alignment: seite == .leading ? .leading : .trailing)
+        VStack(alignment: seite, spacing: 0) { Text(uhr(t)).schrift(22, .bold).monospacedDigit(); Text(ort).foregroundStyle(leise) }.frame(maxWidth: .infinity, alignment: seite == .leading ? .leading : .trailing)
     }
     @ViewBuilder private func abriss(_ l: Lage) -> some View {
         if l.art == .da {
-            VStack(spacing: 0) { Text(l.nach); Text(uhr(l.an)) }.font(.system(size: 15, weight: .bold)).foregroundStyle(rot).padding(.vertical, 7).padding(.horizontal, 6)
+            VStack(spacing: 0) { Text(l.nach); Text(uhr(l.an)) }.schrift(15, .bold).foregroundStyle(rot).padding(.vertical, 7).padding(.horizontal, 6)
                 .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Color(0xD70015), lineWidth: 3) }.rotationEffect(.degrees(-9))
         } else if let bis = l.bis {
             VStack(spacing: 2) {
                 if let g = l.gleisTeile {
-                    Text(g.art).font(.system(size: 13)).foregroundStyle(leise)
-                    Text(g.nummer).font(.system(size: 42, weight: .bold)).minimumScaleFactor(0.35)
-                    Rest(bis: bis).font(.system(size: 17, weight: .semibold)).multilineTextAlignment(.center)
+                    Text(g.art).schrift(13).foregroundStyle(leise)
+                    Text(g.nummer).schrift(42, .bold)
+                    restText(bis).schrift(17, .semibold).multilineTextAlignment(.center)
                 } else {
-                    Text("noch").font(.system(size: 13)).foregroundStyle(leise)
-                    Rest(bis: bis).font(.system(size: 25, weight: .bold)).multilineTextAlignment(.center)
+                    Text("noch").schrift(13).foregroundStyle(leise)
+                    restText(bis).schrift(25, .bold).multilineTextAlignment(.center)
                 }
-                if l.spaet > 0 { Text("+\(l.spaet) min").font(.system(size: 13, weight: .semibold)).foregroundStyle(rot) }
+                if l.spaet > 0 { Text("+\(l.spaet) min").schrift(13, .semibold).foregroundStyle(rot) }
             }
-        } else { Text("Neu\nsuchen").font(.system(size: 17, weight: .bold)).multilineTextAlignment(.center).lineLimit(2) }
+        } else { Text("Neu\nsuchen").schrift(17, .bold).multilineTextAlignment(.center).lineLimit(2) }
     }
 }
 private struct Perforation: Shape { func path(in r: CGRect) -> Path { Path { p in p.move(to: .init(x: r.midX, y: 0)); p.addLine(to: .init(x: r.midX, y: r.maxY)) } } }
@@ -128,21 +123,22 @@ struct LiveInsel: View {
                     Image(uiImage: b).resizable().frame(width: 356, height: 42).offset(x: 110 + l.p * (min(g.size.width, 371) - 130) - 351).animation(ruhig ? nil : .smooth(duration: 1.6), value: l.p)
                 }
             }.frame(height: 42).clipped().overlay(alignment: .bottom) { Color(0x77777F).frame(height: 2) }
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(l.titel).font(.system(size: 17, weight: .semibold))
-                    Text(l.zusatz + (veraltet ? ", Stand \(uhr(stand.stand))" : "")).font(.system(size: 14)).foregroundStyle(Color(0xC9C9CF))
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(l.titel).schrift(17, .semibold)
+                    Text(l.kurz).schrift(14).foregroundStyle(Color(0xC9C9CF))
+                    if veraltet { Text("Stand \(uhr(stand.stand))").schrift(12).foregroundStyle(Color(0xC9C9CF)) }
                 }
                 Spacer(minLength: 0)
                 if l.art == .da { Haken().stroke(.white, style: .init(lineWidth: 3, lineCap: .round, lineJoin: .round)).frame(width: 28, height: 28) }
-                if let bis = l.bis { spalte("noch") { Rest(bis: bis).multilineTextAlignment(.center) }.frame(width: 58) }
-                if let g = l.gleisTeile { spalte(g.art) { Text(g.nummer) }.frame(maxWidth: 52) }
+                if let bis = l.bis { spalte("noch") { restText(bis).multilineTextAlignment(.center) }.frame(width: mitStunde(bis) ? 84 : 62) }
+                if let g = l.gleisTeile { spalte(g.art) { Text(g.nummer) }.frame(width: 44) }
             }.padding(.horizontal, 18)
         }
-        .lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.white).padding(.bottom, 6).dynamicTypeSize(.large)
+        .lineLimit(1).foregroundStyle(.white).padding(.bottom, 6).dynamicTypeSize(.large)
         .accessibilityElement(children: .ignore).accessibilityLabel(l.ansage(veraltet: veraltet, stand: stand.stand))
     }
-    private func spalte<V: View>(_ oben: String, @ViewBuilder _ unten: () -> V) -> some View { VStack(spacing: 0) { Text(oben).font(.system(size: 12)); unten().font(.system(size: 21, weight: .bold)) } }
+    private func spalte<V: View>(_ oben: String, @ViewBuilder _ unten: () -> V) -> some View { VStack(spacing: 0) { Text(oben).schrift(12); unten().schrift(18, .bold) } }
 }
 /// Klein, links: je nach Lage Gleis, Zug oder eine kurze Ansage
 struct LiveLinks: View {
@@ -158,10 +154,10 @@ struct LiveLinks: View {
             case .da: Haken().stroke(.white, style: .init(lineWidth: 3, lineCap: .round, lineJoin: .round)).frame(width: 20, height: 20)
             }
         }
-        .font(.system(size: 15)).lineLimit(1).foregroundStyle(.white).padding(.leading, 4)
+        .schrift(15).lineLimit(1).foregroundStyle(.white).padding(.leading, 4)
         .accessibilityElement(children: .ignore).accessibilityLabel(l.art == .gleis ? "\(l.titel), \(l.gleis.isEmpty ? "Gleis noch offen" : l.gleis)" : l.titel)
     }
-    private func schild(_ t: String) -> some View { Text(t).fontWeight(.semibold).foregroundStyle(tinte).padding(.horizontal, 7).padding(.vertical, 2).background(.white, in: .rect(cornerRadius: 6)).minimumScaleFactor(0.7).frame(maxWidth: 64) }
+    private func schild(_ t: String) -> some View { Text(t).fontWeight(.semibold).foregroundStyle(tinte).padding(.horizontal, 7).padding(.vertical, 2).background(.white, in: .rect(cornerRadius: 6)).frame(maxWidth: 64) }
 }
 /// Klein, rechts, und die kleinste Form, wenn noch eine andere App in der Insel steht
 struct LiveMinuten: View {
@@ -170,9 +166,11 @@ struct LiveMinuten: View {
     var body: some View {
         Group {
             if let bis = l.bis {
-                let lang = datum(bis).timeIntervalSinceNow >= 3600
-                Rest(bis: bis).multilineTextAlignment(winzig ? .center : .trailing).frame(width: winzig ? 32 : lang ? 58 : 44)
+                let lang = mitStunde(bis)
+                // Ganz klein steht „min“ unter der Zahl
+                if winzig { restText(bis).schrift(12, .semibold).lineLimit(2).multilineTextAlignment(.center).frame(width: lang ? 38 : 28) }
+                else { restText(bis).schrift(lang ? 12 : 15, .semibold).multilineTextAlignment(.trailing).frame(width: lang ? 64 : 50) }
             } else if l.art == .stopp { Text(winzig ? "!" : l.linie).accessibilityLabel(l.titel) } else if winzig { Haken().stroke(.white, style: .init(lineWidth: 3, lineCap: .round, lineJoin: .round)).frame(width: 18, height: 18).accessibilityLabel(l.titel) } else { Text("Da") }
-        }.font(.system(size: winzig ? 12 : 15, weight: .semibold)).lineLimit(1).foregroundStyle(.white)
+        }.schrift(winzig ? 12 : 15, .semibold).lineLimit(1).foregroundStyle(.white)
     }
 }

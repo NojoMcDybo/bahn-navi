@@ -45,8 +45,9 @@ const zuege = (d) => d.karten.flatMap((k) => (d.gesammelt ? fahrten(k) : fahrten
 export function wegUm(d, t) {
   const x = zuege(d).find((y) => y.a.ab > t), dabei = d.gesammelt && !x ? d.karten.find((k) => k.an > t) : null;
   if (!x && !dabei) return { leer: 'ende', stand: stand(d.stand, t) };
-  const k = x?.k ?? dabei, f = fahrten(k), a = x?.a ?? f.at(-1), ziel = x ? a.ab : k.an, um = f.slice(1).map((b) => name(b.von)), letzte = !!x && !!d.letzte && f[0].tripId === d.letzte;
+  const k = x?.k ?? dabei, f = fahrten(k), a = x?.a ?? f.at(-1), ziel = x ? a.ab : k.an, um = f.slice(1).map((b) => name(b.von));
   const fuss = k.abschnitte.at(-1), ort = fuss.art === 'fuss' && fuss.min > 5 ? 'am Ziel' : `in ${name(f.at(-1).nach)}`, steig = SCHIENE.includes(a.mode) ? 'Gleis' : 'Steig', stoert = f.slice(1).findIndex((b, i) => b.ausfall || b.ab < f[i].an);
+  const letzte = !!x && !!d.letzte && f[0].tripId === d.letzte && stoert < 0; // mit verpasstem Anschluss ist es keine gute Fahrt mehr
   return {
     stand: stand(d.stand, t), los: !!x, zaehlen: ziel - t <= STUNDE, bis: ziel, wann: wann(ziel, t), linie: a.name, richtung: name(a.richtung ?? ''), hier: name(a.von), stelle: a.ort ?? null, gleis: x ? a.gleisAb || '' : '', steig, bild: zugbild(a), spaet: Math.max(0, (x ? a.spaetAb : a.spaetAn) ?? 0),
     an: k.an, ziel: ort, letzte, ab: f[0].ab, weg: f.flatMap((b, i) => [...(i ? [{ linie: '', min: Math.max(0, minuten(b.ab, f[i - 1].an)) }] : []), { linie: b.name, min: Math.max(1, minuten(b.an, b.ab)) }]),
@@ -84,7 +85,7 @@ export function kleineKarte(k) {
   const f = fahrten(k), um = f.length - 1, d = new Date(k.ab), min = minuten(k.an, k.ab), dauer = min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`, monat = MONATE[d.getMonth()];
   const steig = SCHIENE.includes(f[0].mode) ? ['Gl.', 'Gleis'] : ['Stg.', 'Steig'], g = f[0].gleisAb, von = name(k.von.name), nach = name(k.nach.name), spaeter = new Date(k.an).toDateString() !== d.toDateString();
   return {
-    id: k.id, linien: um > 1 ? `${um} Umstiege` : f.map((a) => a.name).join(', '), datum: `${d.getDate()}. ${monat.length > 4 ? `${monat.slice(0, 3)}.` : monat}`, ab: uhr(k.ab), an: uhr(k.an), von, nach, dauer, gleis: g ? `${steig[0]} ${g}` : '',
+    id: k.id, linien: um > 1 ? `${um} Umstiege` : f.map((a) => a.name).join(', '), datum: `${d.getDate()}. ${monat.length > 4 ? `${monat.slice(0, 3)}.` : monat}`, tag: `${d.getDate()}.${d.getMonth() + 1}.`, ab: uhr(k.ab), an: uhr(k.an), von, nach, dauer, gleis: g ? `${steig[0]} ${g}` : '',
     striche: k.striche.map(([x, dick], i, l) => ({ x, um: !!dick && i > 0 && i < l.length - 1 })),
     satz: `Fahrkarte vom ${d.getDate()}. ${monat}: ${f.map((a) => a.name).join(', dann ')} von ${von} um ${uhr(k.ab)} Uhr${g ? `, ${steig[1]} ${g}` : ''} nach ${nach}, Ankunft ${spaeter ? 'am nächsten Tag ' : ''}um ${uhr(k.an)} Uhr, Dauer ${dauer}`,
   };

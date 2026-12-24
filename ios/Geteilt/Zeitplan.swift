@@ -22,7 +22,8 @@ struct TafelInhalt: Decodable { let name: String; let klein, mittel: [Abfahrt]; 
 /// Die zuletzt gesammelte Fahrkarte
 struct KarteInhalt: Decodable {
     struct Strich: Decodable, Hashable { let x: Double; let um: Bool }
-    let id, linien, datum, ab, an, von, nach, dauer, gleis, satz: String
+    /// `datum` „24. Dez.“, `tag` „24.12.“
+    let id, linien, datum, tag, ab, an, von, nach, dauer, gleis, satz: String
     let striche: [Strich]
     /// Ein Tipp öffnet genau diese Karte in der Sammlung
     var link: URL? { var u = URLComponents(string: "bahnnavi://sammlung"); u?.queryItems = [URLQueryItem(name: "karte", value: id)]; return u?.url }

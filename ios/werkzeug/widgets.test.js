@@ -42,6 +42,7 @@ test('Letzte gute Fahrt: nur nachts, nur wenn danach nichts Gutes mehr kommt', (
   const um = (s) => Date.parse(`2026-12-28T${s}:00+01:00`), k = [hin(8)]; assert.equal(nachtFrage(k, um('16:59')), null); assert.equal(nachtFrage([], um('22:00')), null); assert.equal(nachtFrage(k, um('17:00')), Date.parse('2026-12-29T04:00:00+01:00') + 81 * M); assert.equal(nachtFrage(k, um('01:30')), um('04:00') + 81 * M); assert.equal(nachtFrage(k, um('04:00')), null);
   const spaet = [hin(900), hin(960, 107), hin(1020, 194), hin(1080, 181)]; assert.equal(letzteGute(k, spaet), 'S9 960'); assert.equal(letzteGute(k, spaet.slice(2)), null, 'nichts vortäuschen'); assert.equal(letzteGute([reise(BOT, RE, leg('S9', 1, 13, BOT, RE))], [reise(BOT, RE, leg('S9', 900, 940, BOT, RE))]), 'S9 900', 'kurze Wege: 30 Minuten mehr sind in Ordnung');
   const d = { ...daten(), karten: [hin(900), hin(960, 107), hin(1020, 194)], letzte: 'S9 960' }; assert.deepEqual([890, 950, 1010].map((m) => wegUm(d, T + m * M).letzte), [false, true, false]);
+  const weg = structuredClone(d); weg.karten[1].abschnitte.filter((a) => a.art === 'fahrt')[1].ausfall = true; assert.equal(wegUm(weg, T + 950 * M).letzte, false, 'ohne Anschluss keine gute Fahrt');
 });
 test('Abfahrtstafel: ein Bahnhof, nichts doppelt, deiner immer dabei', () => {
   const s = (linie, m, gleis, mehr = {}, ort = BOT) => ({ tripId: `${linie} ${m}`, displayName: linie, mode: 'SUBURBAN', headsign: 'Hagen Hbf', ...mehr, place: { name: ort.name, lat: ort.lat, lon: ort.lon, departure: z(m), scheduledDeparture: z(m - (mehr.spaet ?? 0)), track: gleis, ...mehr.place } });
@@ -54,7 +55,7 @@ test('Wann wieder gefragt wird: nie öfter als alle 15 Minuten', () => {
   const b = (o) => [{ zaehlen: true }, { leer: 'ende', t: T + o * M }]; assert.equal(wieder(b(500), T), T + 20 * M); assert.equal(wieder(b(12), T), T + 15 * M); assert.equal(wieder([{ zaehlen: false }], T), T + 60 * M); assert.equal(wieder([{ leer: 'strecke' }], T), T + 60 * M); assert.equal(wieder([{ name: 'x' }], T), T + 20 * M);
 });
 test('Kleine Fahrkarte: Linien, Striche, langer Name, viele Umstiege, kein Gleis, über Mitternacht', () => {
-  const x = kleineKarte(hin(8)); assert.deepEqual([x.linien, x.datum, x.ab, x.an, x.von, x.nach, x.dauer, x.gleis], ['S9, RE42', '28. Dez.', '07:29', '08:50', 'Bottrop', 'Münster', '1 h 21 min', 'Gl. 3']);
+  const x = kleineKarte(hin(8)); assert.deepEqual([x.linien, x.datum, x.tag, x.ab, x.an, x.von, x.nach, x.dauer, x.gleis], ['S9, RE42', '28. Dez.', '28.12.', '07:29', '08:50', 'Bottrop', 'Münster', '1 h 21 min', 'Gl. 3']);
   assert.deepEqual(x.striche.map((s) => s.um), [false, true, true, false]); assert.equal(x.satz, 'Fahrkarte vom 28. Dezember: S9, dann RE42 von Bottrop um 07:29 Uhr, Gleis 3 nach Münster, Ankunft um 08:50 Uhr, Dauer 1 h 21 min');
   const lang = { ...MUE, name: 'Garmisch-Partenkirchen Klinikum' }, y = kleineKarte(reise(BOT, lang, leg('Bus 1', 1000, 1010, BOT, RE, { gleis: '', mode: 'BUS' }), leg('S9', 1015, 1030, RE, MUE), leg('RE2', 1040, 1050, MUE, lang)));
   assert.deepEqual([y.linien, y.gleis, y.nach, y.dauer, y.ab, y.an], ['2 Umstiege', '', lang.name, '50 min', '00:01', '00:51']); assert.ok(!/undefined|Steig|Gleis/.test(y.satz));

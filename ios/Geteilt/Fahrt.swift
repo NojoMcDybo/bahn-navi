@@ -8,7 +8,8 @@ struct Lage: Codable, Hashable {
     let art: Art
     /// Bis hierhin zählt die Uhr
     let bis: Double?
-    let titel, zusatz, linie, richtung, bild, von, nach: String
+    /// `kurz` ist der Zusatz für die Insel, dort ist weniger Platz
+    let titel, zusatz, kurz, linie, richtung, bild, von, nach: String
     let ab, an: Double
     let spaet: Int
     /// „Gleis 1“ oder „Steig 2“, leer solange es keins gibt
@@ -33,6 +34,17 @@ struct Fahrt: ActivityAttributes {
 let deutsch = Locale(identifier: "de_DE")
 func datum(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms / 1000) }
 func uhr(_ ms: Double) -> String { datum(ms).formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(deutsch)) }
+/// „12 min“, ab einer Stunde „1 h 57 min“. Portugiesisch, weil nur diese Sprache genau so abkürzt, auf Deutsch hieße es „1 Std., 57 Min.“.
+let dauerform = Date.ComponentsFormatStyle(style: .narrow, locale: Locale(identifier: "pt_BR"), calendar: Calendar(identifier: .gregorian), fields: [.hour, .minute])
+/// Die Minuten bis `bis`. iOS zählt sie in Widget und Live-Aktivität selbst herunter, am Ziel bleibt „0 min“ stehen. Gerundet wie in der App.
+/// Der Text macht sich so breit wie möglich, neben anderem braucht er einen festen Rahmen.
+func restText(_ bis: Double) -> Text { Text(TimeDataSource<Range<Date>>.dateRange(endingAt: datum(bis + 30_000)), format: dauerform) }
+/// Ab hier braucht `restText` Platz für die Stunde
+func mitStunde(_ bis: Double) -> Bool { datum(bis).timeIntervalSinceNow >= 3570 }
+extension View {
+    /// Schrift, die bei Platzmangel schrumpft, aber nie unter 11 Punkte. Danach wird gekürzt.
+    func schrift(_ g: CGFloat, _ w: Font.Weight = .regular) -> some View { font(.system(size: g, weight: w)).minimumScaleFactor(min(1, 11 / g)) }
+}
 extension Color {
     init(_ h: UInt32) { self.init(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255) }
 }
