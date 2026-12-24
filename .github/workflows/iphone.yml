@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - run: node --test
+      - run: TZ=Europe/Berlin node --test # die Tests erwarten deutsche Uhrzeiten
   bauen:
     if: github.ref_type == 'branch'
     needs: kern
