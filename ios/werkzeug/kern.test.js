@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { packen, ZIEL } from './kern.mjs';
-import { TYPEN } from '../../zugarten.js';
 import { istNacht } from '../../teile.js';
-import { zugart, lackierung, zugZeichnen } from '../../sbahn.js';
 
 const umgebung = vm.createContext({}); vm.runInContext(packen(), umgebung); // leer wie JavaScriptCore: kein fetch, kein document
 const ruf = (name, ...x) => JSON.parse(vm.runInContext('ruf', umgebung)(name, JSON.stringify(x)));
@@ -31,22 +29,20 @@ test('Weg: Fußwege, knapper Umstieg und verpasster Anschluss', () => {
 test('Hell und dunkel: App und Webseite wechseln in derselben Minute', () => {
   for (const ort of [von, { lat: 54.8, lon: 9.4 }, null]) for (let m = 0; m < 1440; m += 5) assert.equal(ruf('istNacht', T + m * 60000, ort), istNacht(T + m * 60000, ort), `${m}`);
 });
-const PUNKTE = { M: 1, L: 1, Q: 2, C: 3, Z: 0 }, BEKANNT = new Set('w s b f g d t l ro r rad um bg'.split(' ')) /* die Farben in Zug.swift */;
-const passt = (gruppen) => { for (const g of gruppen) for (const f of [...g.teile, ...(g.schnitt ? [{ k: 'w', ...g.schnitt }] : [])]) { assert.ok(BEKANNT.has(f.k) || /^#[0-9a-f]{6}$/.test(f.k), f.k); assert.equal(f.p.length, 2 * [...f.o].reduce((s, b) => s + PUNKTE[b], 0)); assert.ok(f.p.every(Number.isFinite)); assert.equal(f.o[0], 'M'); } };
-test('S-Bahnen tragen in der App dieselben Farben wie im Web, Züge mit Stromschiene haben keinen Bügel', () => {
-  for (const [voll, lat, lon, farbe, buegel] of [['S1', 51.45, 7.0, '#3da932', true], ['S7', 52.52, 13.4, '#e2c384', false], ['S1', 53.55, 10, null, false], ['S1', 48.78, 9.18, '#f5c400', true]]) {
-    const teile = ruf('zugBild', { voll, mode: 'SUBURBAN', ort: { lat, lon } }).gruppen.flatMap((g) => g.teile.map((t) => t.k)), web = zugart(voll, 'SUBURBAN', { q: { lat, lon } });
-    if (farbe) assert.ok(teile.includes(farbe), `${voll} ${lat}: ${farbe}`); assert.equal(teile.includes('bg'), buegel, `${voll} ${lat}`);
-    const farben = new Set([...zugZeichnen(web, lackierung(web)).matchAll(/fill:(#\w+)/g)].map((x) => x[1])); assert.ok(farben.size > 2); assert.deepEqual(new Set(teile.filter((k) => k[0] === '#')), farben);
-  }
-});
 test('Heißt der Bahnhof nur „Hauptbahnhof“, bleibt nirgends eine Lücke', () => {
   assert.equal(ruf('ortsname', 'Hauptbahnhof'), 'Hauptbahnhof'); assert.equal(ruf('ortsname', 'Köln Hbf'), 'Köln');
   const w = ruf('weg', ruf('verbindungen', { itineraries: [it({ ...fahrt('S1', 0, 20, 'Hauptbahnhof', 'Vaihingen'), headsign: 'Hauptbahnhof' })] }, von, nach, T).karten[0]);
   assert.deepEqual(w.zeilen.map((x) => x.text), ['Hauptbahnhof', 'S1', 'Vaihingen']);
 });
-test('Zeichnung: jeder Zugtyp bleibt in seiner Länge und zwischen Schiene und Bügel', () => {
-  const namen = [['ICE 1', 'HIGHSPEED_RAIL', '11'], ['IC 2442', 'LONG_DISTANCE', '35'], ['RE1', 'REGIONAL_RAIL'], ['RB89', 'REGIONAL_RAIL'], ['S1', 'SUBURBAN'], ['U47', 'SUBWAY'], ['TGV 1', 'HIGHSPEED_RAIL'], ['RJ 1', 'LONG_DISTANCE'], ['NJ 1', 'NIGHT_RAIL'], ['FLX 1', 'LONG_DISTANCE'], ['4', 'TRAM']];
-  for (const [voll, mode, linie] of namen) { const b = ruf('zugBild', { voll, mode, linie, ort: { lat: 51.7, lon: 7.8 } }); passt(b.gruppen); for (const g of b.gruppen) for (const t of g.schnitt ? [g.schnitt] : g.teile) for (let i = 0; i < t.p.length; i += 2) assert.ok(t.p[i] > -0.6 && t.p[i] < b.laenge + 0.6 && t.p[i + 1] > 1 && t.p[i + 1] <= 8.05, `${voll} ${t.p[i]} ${t.p[i + 1]}`); }
-  assert.ok(Object.keys(TYPEN).length > 30); assert.ok(ruf('zugBild', null).laenge > 100);
+const BOTTROP = { lat: 51.51, lon: 6.94 }, EINTRAG = { t: T, w: 1, von: { name: 'Bottrop Hbf', ...BOTTROP, id: '51.51,6.94' }, nach, zug: { name: 'S9', voll: 'S9', mode: 'SUBURBAN' } };
+test('Dein nächster Zug: Gewohnheit, Standort oder nichts, auch ohne Browser', () => {
+  const lage = (x) => ruf('naechster', { sammlung: [], verlauf: [], ort: null, jetzt: T, ...x });
+  assert.equal(lage({ verlauf: [EINTRAG], ort: BOTTROP }).strecke.zug.name, 'S9'); assert.deepEqual(lage({ ort: BOTTROP }), { ort: BOTTROP }); assert.deepEqual(lage({}), {});
+  const [k] = ruf('verbindungen', { itineraries: [it(fahrt('RE1', 5, 60, 'Hamm Hbf', 'Köln Hbf'))] }, von, nach, T).karten, z = ruf('merkzettel', k); assert.equal(z.von.name, 'Hamm Hbf'); assert.equal(ruf('merkeFahrt', [z], z).length, 1);
+});
+test('Gewohnte Strecke: der gewohnte Zug zuerst, sonst die nächste Abfahrt, nie eine von eben', () => {
+  const r = { itineraries: [it(fahrt('RE1', -2, 30, 'Bottrop Hbf', 'x')), it(fahrt('RE14', 3, 30, 'Bottrop Hbf', 'x')), it(fahrt('S9', 9, 40, 'Bottrop Hbf', 'x'))] };
+  const a = ruf('gewohnt', r, EINTRAG, T); assert.equal(a.zug.tripId, 'S9'); assert.equal(a.karte.nach.name, 'Köln Hbf');
+  assert.equal(ruf('gewohnt', r, { ...EINTRAG, zug: null }, T).zug.tripId, 'RE14'); assert.equal(ruf('gewohnt', { itineraries: [] }, EINTRAG, T), null);
+  assert.equal(ruf('inDerNaehe', {}, T), null); assert.equal(ruf('inDerNaehe', { stopTimes: [{ tripId: 'a', displayName: 'S9', routeShortName: 'S9', mode: 'SUBURBAN', headsign: 'Hagen Hbf', place: { name: 'Bottrop Hbf', ...BOTTROP, departure: z(4) } }] }, T).name, 'S9');
 });

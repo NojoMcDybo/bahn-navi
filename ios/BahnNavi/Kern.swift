@@ -36,6 +36,13 @@ struct Weg: Decodable {
     let zeilen: [Zeile]; let echtzeit: String
 }
 
+/// Was man sich von einer gedruckten Fahrt merkt (naechster.js). Die Startadresse ist nicht dabei.
+struct Merkzettel: Codable, Hashable { var t, w: Double; var von, nach: Ort; var zug: Abschnitt }
+/// Eine gewohnte Strecke, auf dem Rückweg ohne bekannten Zug
+struct Strecke: Codable { let von, nach: Ort; let zug: Abschnitt? }
+struct Naechster: Decodable { var karte: Karte?; var strecke: Strecke? }
+struct Gewohnt: Decodable { let zug: Abschnitt; let karte: Karte }
+
 /// Der gemeinsame Rechenkern der Webversion (kern.js), damit App und Webseite immer gleich rechnen.
 @MainActor enum Kern {
     struct Fehler: LocalizedError { let text: String; var errorDescription: String? { text } }
@@ -59,6 +66,15 @@ struct Weg: Decodable {
     static func ortsname(_ s: String) -> String { (try? ruf("ortsname", json(s))) ?? s }
     static func zustand(_ k: Karte, _ t: Double = jetzt) -> String { (try? ruf("zustand", json(k), json(t))) ?? "geplant" }
     static func zugDerKarte(_ k: Karte) -> Abschnitt? { (try? ruf("zugDerKarte", json(k), json(jetzt)) as Abschnitt?) ?? nil }
+    /// Welchen Zug man wahrscheinlich als Nächstes nimmt
+    static func naechster(_ sammlung: [Karte], _ verlauf: [Merkzettel], _ ort: Punkt?, _ t: Double) -> Naechster {
+        struct Lage: Encodable { let sammlung: [Karte]; let verlauf: [Merkzettel]; let ort: Punkt?; let jetzt: Double }
+        return (try? ruf("naechster", json(Lage(sammlung: sammlung, verlauf: verlauf, ort: ort, jetzt: t)))) ?? Naechster()
+    }
+    static func merkeFahrt(_ verlauf: [Merkzettel], _ k: Karte) -> [Merkzettel] {
+        let e = (try? ruf("merkzettel", json(k)) as Merkzettel?) ?? nil
+        return (try? ruf("merkeFahrt", json(verlauf), json(e))) ?? verlauf
+    }
     static func stapel(_ s: [Karte]) -> [Stapel] { (try? ruf("stapel", json(s))) ?? [] }
     static func summe(_ s: [Karte]) -> Summe { (try? ruf("summe", json(s), json(jetzt))) ?? Summe(fahrten: 0, km: 0, min: 0) }
     static func weg(_ k: Karte) -> Weg { (try? ruf("weg", json(k))) ?? Weg(zeilen: [], echtzeit: "") }

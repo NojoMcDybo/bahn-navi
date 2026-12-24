@@ -1,3 +1,4 @@
+import CoreLocation
 import XCTest
 
 /// Einmal durch den Alltag: drucken, sammeln, Sammlung ansehen, 3D auf und zu
@@ -11,6 +12,7 @@ import XCTest
         continueAfterFailure = false
         XCUIDevice.shared.appearance = licht == "tag" ? .dark : .light
         app.launchArguments = ["-licht", licht] + (beispiel ? ["-beispiel"] : []) + mehr
+        app.resetAuthorizationStatus(for: .location) // sonst gilt die Erlaubnis aus einem anderen Test
         app.launch()
     }
     private var rad: XCUIElement { app.descendants(matching: .any)["Abfahrten"].firstMatch }
@@ -64,7 +66,7 @@ import XCTest
 
     /// Echter Zug, also mit Netz. Kommt keiner, bleibt der Test ehrlich ausgelassen statt grün.
     func testDreiD() throws {
-        starten("tag", beispiel: false)
+        starten("tag", beispiel: false, "-frisch")
         let zug = app.buttons.matching(NSPredicate(format: "label CONTAINS 'nächster Halt'")).firstMatch
         guard zug.waitForExistence(timeout: 40) else { bild("11-kein-zug"); throw XCTSkip("Kein laufender Zug vom Fahrplandienst") }
         zug.tap()
@@ -102,7 +104,7 @@ import XCTest
     func testZugwechsel() throws {
         starten("tag", beispiel: false, "-strecke"); tippe("Fahrplan drucken", 10)
         guard app.buttons["Sammeln"].waitForExistence(timeout: 40) else { bild("14-keine-fahrt"); throw XCTSkip("Keine Antwort vom Fahrplandienst") }
-        sleep(45); bild("14-ort") // der Simulator lädt 3D langsam
+        sleep(2); bild("14-modell"); sleep(45); bild("14-ort") // Zug vor und nach der Übernahme gleich. Der Simulator lädt 3D langsam
         let vorher = zeit
         punkt(45, 50).tap()
         for i in 0..<12 { bild("14-wechsel-\(i < 10 ? "0" : "")\(i)"); usleep(250_000) }
@@ -111,6 +113,39 @@ import XCTest
         kopfbild.tap(); usleep(700_000); bild("14c-schwenk"); sleep(4); bild("14d-3d")
         zurueck(); bild("14e-zurueck")
         XCTAssertTrue(kopfbild.isHittable)
+    }
+
+    /// Die ersten Bilder nach dem Start: Hinter dem Zug ist nie leer.
+    func testErsteBilder() {
+        for (licht, name) in [("tag", "15-tag"), ("nacht", "15-nacht")] {
+            starten(licht)
+            for i in 0..<10 { bild("\(name)-\(i)"); usleep(200_000) }
+            sleep(3); bild("\(name)-steht"); app.terminate()
+        }
+    }
+    /// In Bottrop ohne eigene Fahrten: gefragt wird erst auf Knopfdruck, dann steht oben die S9. Danach der echte Ort und beim nächsten Öffnen ein Bild davon.
+    func testBottrop() throws {
+        XCUIDevice.shared.location = XCUILocation(location: CLLocation(latitude: 51.5096, longitude: 6.9369))
+        starten("tag", beispiel: false)
+        XCTAssertTrue(app.buttons["Fahrplan drucken"].waitForExistence(timeout: 10)); sleep(2); bild("16-vorher")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Standort nutzen'")).firstMatch.tap()
+        let frage = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        XCTAssertTrue(frage.waitForExistence(timeout: 10)); bild("16-frage"); frage.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'using' OR label CONTAINS[c] 'verwend'")).firstMatch.tap()
+        let s9 = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'S9' AND label CONTAINS '3D'")).firstMatch
+        guard s9.waitForExistence(timeout: 40) else { bild("16-keine-s9"); throw XCTSkip("Keine S9 vom Fahrplandienst") }
+        XCTAssertTrue(s9.label.contains("Bottrop")); XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Standort nutzen'")).firstMatch.exists)
+        sleep(3); bild("16-s9-modell"); sleep(50); bild("16-s9-ort")
+        app.terminate(); app.launch()
+        for i in 0..<8 { bild("16-wieder-\(i)"); usleep(200_000) }
+        sleep(4); bild("16-wieder-steht")
+        app.tabBars.buttons["Sammlung"].tap(); XCTAssertTrue(app.buttons["Vergessen"].waitForExistence(timeout: 5)); bild("16-vergessen")
+        app.buttons["Vergessen"].tap(); XCTAssertTrue(app.buttons["Vergessen"].waitForNonExistence(timeout: 5))
+    }
+    /// Ohne Netz: der gewohnte Zug mit ehrlicher Zeile statt eines fremden ICE.
+    func testOhneNetz() {
+        starten("nacht", beispiel: false, "-ohnenetz")
+        let s9 = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Abfahrt nicht abrufbar'")).firstMatch
+        XCTAssertTrue(s9.waitForExistence(timeout: 15)); XCTAssertTrue(s9.label.hasPrefix("S9")); XCTAssertFalse(s9.isEnabled); sleep(4); bild("17-ohne-netz")
     }
 
     /// Die eingebetteten Seiten liegen im Paket und laufen. Ob Fahrdaten kommen, hängt am Netz und zeigt sich nur im Bild.

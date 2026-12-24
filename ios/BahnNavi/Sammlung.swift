@@ -21,12 +21,22 @@ struct SammlungSeite: View {
                             }
                         }.buttonStyle(.plain)
                         if !alle { Text("Ein Tipp druckt die Strecke für jetzt neu.").font(.footnote).foregroundStyle(.secondary) }
+                        vergessen
                     }.padding(16)
                 }
             }
             .background(Color.grund)
-            .overlay { if lager.sammlung.isEmpty { ContentUnavailableView("Noch keine Fahrpläne", systemImage: "ticket", description: Text("Druck einen Fahrplan und tipp auf „Sammeln“, dann liegt er hier.")) } }
+            .overlay { if lager.sammlung.isEmpty { ContentUnavailableView { Label("Noch keine Fahrpläne", systemImage: "ticket") } description: { Text("Druck einen Fahrplan und tipp auf „Sammeln“, dann liegt er hier.") } actions: { vergessen.padding(.top, 24) } } }
             .navigationTitle("Sammlung").navigationDestination(for: Karte.self) { AlteKarte(karte: $0) }
+        }
+    }
+    /// Was sich die App für den nächsten Zug merkt, lässt sich hier löschen
+    @ViewBuilder private var vergessen: some View {
+        if !lager.gemerkt.verlauf.isEmpty || lager.gemerkt.ort != nil {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Gedruckte Strecken und den letzten Standort merkt sich die App nur auf diesem iPhone, damit oben dein nächster Zug steht.").foregroundStyle(.secondary)
+                Button("Vergessen") { lager.vergessen() }.fontWeight(.semibold).foregroundStyle(Color.rotText).frame(minHeight: 44).contentShape(.rect)
+            }.font(.footnote).multilineTextAlignment(.leading)
         }
     }
     private func zustand(_ k: Karte) -> String { ["geplant": "Geplant", "unterwegs": "Unterwegs"][Kern.zustand(k)] ?? "Gefahren" }

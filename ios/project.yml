@@ -30,7 +30,7 @@ targets:
           rm -rf "$ziel" && mkdir -p "$ziel" && cd "$SRCROOT/.."
           for d in karte.html welt.html index.html grund.css stil.css icon-192.png *.js; do case "$d" in *.test.js) ;; *) cp "$d" "$ziel/" ;; esac; done
           cp -R bib bilder "$ziel/" # Bibliotheken samt lizenzen.txt, Bilder im Ansichtsmenü
-          cp ios/web/huelle.* "$ziel/" # nur in der App: Rahmen für das Kopfbild und den Zugwechsel (Szene.swift)
+          cp ios/web/huelle.* "$ziel/" # nur in der App: das Kopfbild mit Zug und Ort (Szene.swift)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.nojo.bahnnavi
@@ -43,7 +43,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: de
         ITSAppUsesNonExemptEncryption: false
-        NSLocationWhenInUseUsageDescription: Bahn-Navi sucht damit die Haltestelle in deiner Nähe. In der Sammlung steht nur die Haltestelle, nie dein Standort.
+        NSLocationWhenInUseUsageDescription: Bahn-Navi zeigt damit oben deinen nächsten Zug und sucht Verbindungen ab deinem Standort. Dafür fragt es den Fahrplandienst Transitous. Der letzte Standort bleibt nur auf diesem iPhone, in der Sammlung kannst du ihn löschen.
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

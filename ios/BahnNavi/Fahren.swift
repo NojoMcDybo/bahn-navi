@@ -1,21 +1,18 @@
 import SwiftUI
 
-/// Startseite: oben der gezeichnete Zug vor dem echten Ort (Szene), darunter die Suche. Beim Drucken fährt die Karte aus der Kante unter dem Zug nach unten.
+/// Startseite: oben der Zug, den man wahrscheinlich als Nächstes nimmt, vor dem echten Ort (Szene), darunter die Suche. Beim Drucken fährt die Karte aus der Kante unter dem Zug nach unten.
 struct Fahren: View {
     @Environment(Lager.self) private var lager
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @Environment(\.scenePhase) private var phase
 
     private enum Blatt: String, Identifiable { case von, nach, zeit, quellen; var id: String { rawValue } }
-    /// `x`: -1 wartet links, 0 steht an seinem Platz, 1 ist rechts hinaus
-    private struct Gezeichnet: Identifiable { let id = UUID(); let trip: String?; let bild: Zeichnung; var x: Double }
+    private struct Wer: Equatable { let zug: Abschnitt?; let karte: String? }
     private struct Hilfe: Identifiable { let id = UUID(); let zug: Abschnitt; let ziel: Ort }
 
     @State private var blatt: Blatt?
     @State private var hilfe: Hilfe?
     @State private var szene = Szene()
-    /// Beim Wechsel sind kurz zwei im Bild, der letzte ist der aktuelle
-    @State private var zuege: [Gezeichnet] = []
     @State private var gezeigt: Karte?
     @State private var gedruckt = 0.0
     @State private var hoehe: CGFloat = 0
@@ -31,7 +28,6 @@ struct Fahren: View {
         var ruhe: CGFloat { g.height * 0.344 }
         /// So weit rückt das Bild beim Drucken hoch: Nur Himmel fällt weg, der Zug bleibt frei.
         var hub: CGFloat { max(0, ruhe - (oben + 88 * e)) }
-        var spitze: CGFloat { g.width * 0.8 }
         let leiste: CGFloat = 60
         /// Karte und Knöpfe passen so unter den Zug, ohne dass man scrollen muss
         var karte: CGFloat { min(g.width - 104, 289) }
@@ -48,13 +44,12 @@ struct Fahren: View {
             let m = Mass(g: CGSize(width: aussen.size.width + i.leading + i.trailing, height: aussen.size.height + i.top + i.bottom), oben: i.top, unten: i.bottom)
             let zu = szene.stufe == .zu, hub = zu && gezeigt != nil ? m.hub : 0, kante = zu ? m.ruhe - hub + m.leiste : m.g.height + 40
             ZStack(alignment: .top) {
-                Himmel(ruhe: m.ruhe, schiene: zu ? m.ruhe : m.g.height / 2).offset(y: -hub).accessibilityHidden(true)
+                // Nur bis die Webansicht da ist, sie zeichnet genau dasselbe noch einmal
+                ZStack(alignment: .topLeading) { Himmel(ruhe: m.ruhe, schiene: m.ruhe); Ersatzbild(eigen: lager.ersatzbild, breit: m.g.width, e: m.e, ruhe: m.ruhe) }.compositingGroup().environment(\.colorScheme, lager.nacht ? .dark : .light).offset(y: -hub).accessibilityHidden(true)
                 if let seite = szene.seite {
                     NetzAnsicht(seite: seite).id(ObjectIdentifier(seite)).frame(width: m.g.width, height: m.g.height).offset(y: -hub)
                         .allowsHitTesting(szene.stufe == .frei).accessibilityHidden(szene.stufe != .frei)
                 }
-                ZStack { ForEach(zuege) { Zugbild(zug: $0.bild, lage: lage($0, m, hub), spitze: m.spitze) } }
-                    .opacity(szene.zugDa && szene.stufe != .frei ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
                 Text("Wohin?").font(.largeTitle.bold()).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, m.oben + 4)
                     .opacity(zu && gezeigt == nil ? 1 : 0).allowsHitTesting(false).accessibilityHidden(!zu || gezeigt != nil).accessibilityAddTraits(.isHeader)
                 // Fährt mit dem Pult hinaus und wieder hoch, hinaus wird es dabei schnell blass
@@ -75,15 +70,24 @@ struct Fahren: View {
         .task(id: phase) {
             guard phase == .active else { return }
             szene.wieder() // hatte iOS die Ansicht im Hintergrund beendet, lädt sie jetzt neu
+            lager.standort()
             await lager.zugWaehlen()
-            while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); lager.umsteigen() }
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); await lager.nachruecken() }
         }
-        .onAppear { Task { try? await Task.sleep(for: .seconds(0.3)); if lager.bereich == .fahren { szene.wieder() } } }
-        .onDisappear { szene.weg(); lager.offen = false }
+        .onAppear {
+            szene.bilderSetzen((lager.gemerkt.tag, lager.gemerkt.nacht))
+            szene.neuesBild = { [lager] in lager.bildMerken($0, nacht: $1) }
+            szene.reiter(true)
+        }
+        .onDisappear { szene.reiter(false); lager.offen = false }
         .onChange(of: verdeckt, initial: true) { szene.ruhen($1) }
-        .onChange(of: lager.zugKarte?.id) { szene.karte(lager.zug, lager.zugKarte) }
         .onChange(of: szene.offen) { lager.offen = $1 }
-        .task(id: lager.zug?.tripId) { await einfahren() }
+        .onChange(of: lager.gemerkt.tag == nil && lager.gemerkt.nacht == nil) { if $1 { szene.bilderSetzen((nil, nil)) } }
+        .task(id: Wer(zug: lager.zug, karte: lager.zugKarte?.id)) {
+            guard let z = lager.zug else { return }
+            let sparen = await Szene.sparsam()
+            if !Task.isCancelled { szene.zeigen(z, lager.zugKarte, sparen: sparen) }
+        }
         .task(id: lager.karte?.id) { await drucken() }
         .sheet(item: $blatt) { b in
             switch b {
@@ -99,39 +103,6 @@ struct Fahren: View {
     }
 
     // MARK: Zug und Anzeige
-    private func lage(_ z: Gezeichnet, _ m: Mass, _ hub: CGFloat) -> Lage {
-        var l = Lage()
-        l.je = m.e * (szene.stufe == .zu ? 10 : 16)
-        l.schiene = szene.stufe == .zu ? m.ruhe - hub : m.g.height / 2
-        l.x = z.x * (z.x < 0 ? m.g.width + 60 : z.bild.laenge * 10 * m.e + m.g.width * 0.2) // hinaus muss auch der letzte Wagen
-        return l
-    }
-    /// Der alte Zug fährt nach rechts hinaus, der neue folgt ihm von links. Zeiten wie `zugZeigen` in start.js.
-    private func einfahren() async {
-        guard let z = lager.zug, let bild = Zeichnung.zug(z) else { return }
-        if let da = zuege.last, da.trip == z.tripId, da.x == 0 { zuege = [da]; return szene.angekommen() } // nur vom anderen Reiter zurück
-        let sparen = await Szene.sparsam(), erster = zuege.isEmpty, ort = szene.steht
-        guard !Task.isCancelled else { return }
-        szene.zeigen(z, lager.zugKarte, sparen: sparen, erster: erster)
-        if ruhig { zuege = [Gezeichnet(trip: z.tripId, bild: bild, x: 0)]; return szene.angekommen() }
-        do {
-            if !erster {
-                withAnimation(.easeIn(duration: 0.9)) { for i in zuege.indices { zuege[i].x = 1 } }
-                try await Task.sleep(for: .seconds(ort ? 0.45 : 0.65))
-            }
-            if ort { // liegt der neue Ort schon bereit, kommt er mit dem Zug
-                let start = Date.now
-                while szene.da != z.tripId, Date.now.timeIntervalSince(start) < 0.7 { try await Task.sleep(for: .milliseconds(30)) }
-                if szene.da == z.tripId { szene.kommt(); try await Task.sleep(for: .seconds(0.2)) }
-            }
-            zuege.append(Gezeichnet(trip: z.tripId, bild: bild, x: -1))
-            try await Task.sleep(for: .milliseconds(30))
-            withAnimation(.easeOut(duration: 1.1)) { zuege[zuege.count - 1].x = 0 }
-            try await Task.sleep(for: .seconds(1.1))
-        } catch { return } // ein anderer Zug ist dran
-        zuege.removeAll { $0.x != 0 }
-        szene.angekommen()
-    }
     private func bildknopf(_ m: Mass) -> some View {
         Button { szene.oeffnen() } label: {
             VStack(spacing: 0) {
@@ -140,28 +111,35 @@ struct Fahren: View {
                     .background(alignment: .top) { Himmel.boden.frame(height: m.leiste + 40) } // reicht bis unter die runden Ecken des Pults
             }.contentShape(.rect)
         }
-        .buttonStyle(.plain).disabled(lager.zug == nil).accessibilityHint("Zeigt den Zug in 3D")
+        .buttonStyle(.plain).disabled(lager.zug?.tripId == nil).accessibilityHint("Zeigt den Zug in 3D")
     }
     private var anzeige: some View {
-        let z = lager.zug, meiner = lager.zugKarte != nil, spaet = z?.spaetAb ?? 0
+        let z = lager.zug, spaet = z?.spaetAb ?? 0, leise = Color.white.opacity(0.7), von = Kern.ortsname(z?.von ?? "")
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(z.map { [$0.name, nachText($0)].compactMap { $0 }.joined(separator: " ") } ?? "Suche einen Zug …").fontWeight(.semibold)
-                if let z, meiner {
-                    let bis = minuten(z.ab ?? jetzt, jetzt)
+                if let z, z.tripId == nil {
+                    Text("ab \(von), Abfahrt \(lager.abfahrtFehlt ? "nicht abrufbar" : "wird geladen …")").font(.footnote).foregroundStyle(leise)
+                } else if let z, let ab = z.ab {
+                    let bis = minuten(ab, jetzt)
                     HStack(spacing: 4) {
-                        Text(bis > 90 ? "Abfahrt \(tagText(z.ab ?? 0)), \(uhr(z.ab ?? 0))" : bis > 0 ? "Abfahrt in \(bis) min" : "Ankunft \(uhr(z.an ?? 0))").foregroundStyle(.white.opacity(0.7))
+                        Text(zeitZeile(bis, ab, z.an, ort: lager.vermutet == nil ? "" : " ab \(von)")).foregroundStyle(leise)
                         if bis > 0, spaet > 0 { Text("\(spaet) min später").foregroundStyle(Color(red: 1, green: 0.62, blue: 0.56)) } else if bis > 0, z.live == true { Text("pünktlich").foregroundStyle(.green) }
                     }.font(.footnote)
-                    if bis > 0, !szene.wo.isEmpty { Text(szene.wo).font(.footnote).foregroundStyle(.white.opacity(0.7)) }
-                } else if let z { Text("Gerade unterwegs, nächster Halt \(z.naechster ?? "")").font(.footnote).foregroundStyle(.white.opacity(0.7)) }
+                    if bis > 0, !szene.wo.isEmpty { Text(szene.wo).font(.footnote).foregroundStyle(leise) }
+                } else if let z { Text("Gerade unterwegs, nächster Halt \(z.naechster ?? "")").font(.footnote).foregroundStyle(leise) }
             }.lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 0)
-            if meiner, let g = z?.gleisAb, !g.isEmpty { VStack(spacing: 0) { Text("Gleis").font(.footnote).foregroundStyle(.white.opacity(0.7)); Text(g).font(.title3.weight(.semibold)) } }
-            if z != nil { Text("3D").font(.footnote.weight(.bold)).padding(.horizontal, 10).frame(height: 28).overlay(Capsule().strokeBorder(.white.opacity(0.5))) }
+            if let g = z?.gleisAb, !g.isEmpty { VStack(spacing: 0) { Text("Gleis").font(.footnote).foregroundStyle(.white.opacity(0.7)); Text(g).font(.title3.weight(.semibold)) } }
+            if z?.tripId != nil { Text("3D").font(.footnote.weight(.bold)).padding(.horizontal, 10).frame(height: 28).overlay(Capsule().strokeBorder(.white.opacity(0.5))) }
         }.foregroundStyle(.white).dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
+    private func zeitZeile(_ bis: Int, _ ab: Double, _ an: Double?, ort: String) -> String {
+        if bis > 90 { return "Abfahrt \(tagText(ab)), \(uhr(ab))" }
+        if bis <= 0, let an { return "Ankunft \(uhr(an))" }
+        return "Abfahrt in \(bis) min\(ort)"
+    }
     /// Manche Fahrten haben in den Daten kein Ziel
     private func nachText(_ z: Abschnitt) -> String? { z.richtung.flatMap { $0.isEmpty ? nil : "nach \($0)" } }
 
@@ -202,6 +180,15 @@ struct Fahren: View {
                 Button { Task { await lager.suchen() } } label: { if lager.laedt { ProgressView().tint(.white).accessibilityLabel("Sucht") } else { Text("Fahrplan drucken") } }
                     .buttonStyle(Hauptknopf()).disabled(lager.laedt)
                 if let t = lager.meldung { Text(t).font(.subheadline).foregroundStyle(Color.rotText).multilineTextAlignment(.center) }
+                if lager.standortFragbar {
+                    Button { lager.standort(fragen: true) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "location").foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 1) { Text("Standort nutzen").fontWeight(.medium); Text("Dann steht oben dein nächster Zug").font(.footnote).foregroundStyle(.secondary) }
+                            Spacer()
+                        }.padding(.horizontal, 20).frame(minHeight: 60).contentShape(.rect)
+                    }.blattKarte()
+                }
                 ForEach(Kern.stapel(lager.sammlung).prefix(2), id: \.karte.id) { s in
                     Button { Task { await lager.nochmal(s.karte) } } label: {
                         VStack(alignment: .leading, spacing: 2) {
@@ -210,7 +197,7 @@ struct Fahren: View {
                         }.padding(.horizontal, 20).frame(maxWidth: .infinity, minHeight: 66, alignment: .leading).contentShape(.rect)
                     }.blattKarte().accessibilityHint("Druckt die Strecke für jetzt neu")
                 }
-                Text("Daten: [Transitous](https://transitous.org/sources/), [© OpenStreetMap](https://www.openstreetmap.org/copyright), [© GeoBasis-DE / BKG](https://www.bkg.bund.de). Ohne Gewähr. [Alle Quellen](bahnnavi://quellen)")
+                Text("Daten: [Transitous](https://transitous.org/sources/), [© OpenStreetMap](https://www.openstreetmap.org/copyright), [© GeoBasis-DE / BKG](https://www.bkg.bund.de) (Daten verändert). Ohne Gewähr. [Alle Quellen](bahnnavi://quellen)")
                     .environment(\.openURL, OpenURLAction { u in if u.scheme == "bahnnavi" { blatt = .quellen; return .handled }; return .systemAction })
                     .font(.caption).foregroundStyle(.secondary).tint(.secondary).multilineTextAlignment(.center).padding(.top, 4)
             }
@@ -280,6 +267,7 @@ struct Fahren: View {
                 for i in 1...28 where !faltet { gedruckt = Double(i) / 28; try await Task.sleep(for: .milliseconds(55)) }
                 withAnimation(.easeOut(duration: 0.25)) { fertig = true }
             }
+            lager.gedruckt(k)
         } catch { return } // eine andere Karte ist dran
     }
     private func sammeln(_ k: Karte) async {

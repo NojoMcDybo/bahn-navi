@@ -7,6 +7,9 @@ enum Dienst {
     struct Fehler: LocalizedError { let text: String; var errorDescription: String? { text } }
 
     static func hole(_ pfad: String, _ parameter: [String: String]) async throws -> String {
+        #if DEBUG
+        if Beispiel.ohneNetz { throw Fehler(text: "Keine Verbindung zum Internet.") }
+        #endif
         if let b = Beispiel.antwort(pfad, mehr: parameter["pageCursor"] != nil) { return b }
         var k = URLComponents(string: "https://api.transitous.org/api/\(pfad)")!
         k.queryItems = parameter.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
@@ -26,6 +29,8 @@ enum Dienst {
         throw Fehler(text: "Der Fahrplandienst antwortet nicht.")
     }
 
+    /// Schon erlaubt, noch nicht gefragt oder verboten. Fragt nicht nach.
+    static var standortRecht: CLAuthorizationStatus { CLLocationManager().authorizationStatus }
     static func standort() async throws -> Ort {
         let sitzung = CLServiceSession(authorization: .whenInUse)
         defer { sitzung.invalidate() }
@@ -45,10 +50,16 @@ enum Beispiel {
     static let licht = UserDefaults.standard.string(forKey: "licht")
     /// Startwert „-strecke“: echte Suche von Hamm nach Köln, für den Test des Zugwechsels
     static let strecke = ProcessInfo.processInfo.arguments.contains("-strecke")
+    /// Startwert „-ohnenetz“: Der Fahrplandienst ist nicht zu erreichen, gewohnt ist die S9 von Bottrop nach Essen
+    static let ohneNetz = ProcessInfo.processInfo.arguments.contains("-ohnenetz")
+    /// Startwert „-frisch“ wie beim allerersten Öffnen. Was sich die App in einem Test merkt, stört so keinen anderen.
+    static let frisch = an || strecke || ohneNetz || ProcessInfo.processInfo.arguments.contains("-frisch")
     #else
     static let an = false
     static let licht: String? = nil
+    static let frisch = false
     #endif
+    static let s9 = Merkzettel(t: jetzt - 86_400_000, w: 1, von: Ort(name: "Bottrop Hbf", lat: 51.5096, lon: 6.9369, id: "51.5096,6.9369"), nach: Ort(name: "Essen Hbf", lat: 51.4514, lon: 7.0147, id: "51.4514,7.0147"), zug: Abschnitt(name: "S9", voll: "S9", mode: "SUBURBAN", linie: "S9", richtung: "Hagen", ort: Punkt(lat: 51.5096, lon: 6.9369)))
     static let hamm = Ort(name: "Hamm (Westf) Hbf", lat: 51.678, lon: 7.808, id: "hamm"), koeln = Ort(name: "Köln Hbf", lat: 50.943, lon: 6.958, id: "koeln")
     static func antwort(_ pfad: String, mehr: Bool = false) -> String? {
         guard an else { return nil }
@@ -64,6 +75,9 @@ enum Beispiel {
             let um = reise(20, 118, fahrt("RE7", "REGIONAL_RAIL", 20, 58, hamm.name, "Hagen Hbf", 0), fahrt("RE4", "REGIONAL_RAIL", 61, 118, "Hagen Hbf", koeln.name, 0))
             func weitere(_ t: Double...) -> String { t.map { a in reise(a, a + 88, fahrt("IC \(2500 + Int(a))", "LONG_DISTANCE", a, a + 88, hamm.name, koeln.name, 0)) }.joined(separator: ",") }
             return mehr ? #"{"itineraries":[\#(weitere(102, 132, 162, 192))]}"# : #"{"itineraries":[\#(direkt),\#(um),\#(weitere(42, 72))],"nextPageCursor":"mehr"}"#
+        case "v6/stoptimes":
+            func ab(_ l: String, _ m: Double) -> String { #"{"tripId":"\#(l) \#(Int(m))","displayName":"\#(l)","routeShortName":"\#(l)","mode":"\#(l.hasPrefix("S") ? "SUBURBAN" : "REGIONAL_RAIL")","headsign":"Hagen Hbf","realTime":true,"place":{"name":"Bottrop Hbf","lat":51.51,"lon":6.94,"departure":"\#(z(m))","scheduledDeparture":"\#(z(m))","track":"1"}}"# }
+            return #"{"stopTimes":[\#([ab("RE14", 6), ab("S9", 11), ab("S9", 31), ab("RE14", 36)].joined(separator: ","))]}"#
         case "v6/map/trips":
             return #"[{"mode":"HIGHSPEED_RAIL","departure":"\#(z(-20))","arrival":"\#(z(40))","from":\#(halt("Hannover Hbf", "1")),"to":\#(halt("Berlin-Spandau", "2")),"trips":[{"tripId":"ICE 241","displayName":"ICE 241","routeShortName":"10"}]}]"#
         default:
