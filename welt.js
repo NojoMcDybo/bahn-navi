@@ -9,7 +9,7 @@ import { SCHIENE as AUF_SCHIENEN } from './fahrkarte.js';
 import { abschnittBei, aus, ausschnitt, blickMeter, ein, lageText, ortsname, routeLesen, umstiegText, woText } from './route.js';
 import { zugText } from './zugarten.js';
 import { STRASSE, zugart, lackierung } from './sbahn.js';
-import { wagenForm, wagenBild } from './zuege3d.js';
+import { wagenForm, wagenBild, WAND, SCHIENE } from './zuege3d.js';
 
 const $ = (id) => document.getElementById(id), P = new URLSearchParams(location.search);
 const uhr = (t, sek) => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', ...(sek && { second: '2-digit' }) });
@@ -708,6 +708,7 @@ if (BILD) {
     else if (d?.seite) { Object.assign(BILD, { seite: true, still: true, flug: null, gemeldet: false, gleis: 0, seit: 0, start: undefined }); stellen(d.seite); document.documentElement.classList.add('bild'); $('jetzt').click(); anfang(); }
     else if (d?.stellen) stellen({ ...BILD, ...d.stellen });
     else if (d?.klapp) { if (d.klapp.zug !== undefined) BILD.leer = !d.klapp.zug; for (const was of ['auf', 'draht']) if (d.klapp[was] !== undefined) BILD.klapp[was] = { von: was === 'auf' ? U.auf.value : BILD.draht, nach: d.klapp[was] ? 1 : 0, t: 0, dauer: zahl(d.klapp.dauer, 0) }; BILD.ruht = false; }
+    else if (d?.knipsen) { BILD.knips = true; BILD.ruht = false; }
     else if (d?.ruht !== undefined) BILD.ruht = d.ruht && performance.now() + 500; // was gerade ankam, wird noch gezeichnet
   });
   document.querySelector('#info a').ariaLabel = 'Zurück zur Startseite';
@@ -727,7 +728,14 @@ function bereitMelden(jetzt, m) {
   const { vorn } = aufstellen(ich.z, ich.str, m), q = gleisLage(ich.str, vorn), v = new THREE.Vector3(q.x - fokus[0] + n.x, SCHIENE, q.y - fokus[1] + n.z).project(kam);
   parent.postMessage({ bereit: true, x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * (BILD.hoch || innerHeight) }, location.origin);
 }
-const WAND = 1.47, SCHIENE = 0.3, mix = (a, b, t) => a + (b - a) * t; // halbe Wagenbreite: Die Seitenwand steht der Kamera näher als die Gleismitte
+const mix = (a, b, t) => a + (b - a) * t;
+/** Der Ort als Bild, ohne Züge und Sonne, 30 Meter hoch über der Schiene. Beim nächsten Öffnen steht er schon da, bis der echte Ort geladen ist. */
+function knipsen() {
+  const { hoch, je, auge } = BILD, { dy } = kam.userData, weg = [GESTIRN, ich.z.g, ...rangfolge().map((x) => x.z?.g)].filter((x) => x?.visible);
+  for (const x of weg) x.visible = false; BILD.hoch = Math.ceil(30 * je); kam.userData.dy = innerHeight / 2 + (auge - SCHIENE) * je - BILD.hoch; malen();
+  let bild = r.domElement.toDataURL('image/webp', 0.8); if (!bild.startsWith('data:image/webp')) bild = r.domElement.toDataURL('image/jpeg', 0.85); // Safari kann kein WebP schreiben
+  for (const x of weg) x.visible = true; BILD.hoch = hoch; kam.userData.dy = dy; malen(); parent.postMessage({ ortsbild: { bild, je, b: innerWidth, dunkel: BILD.dunkel } }, location.origin);
+}
 const schub = new THREE.Vector2(), schubZiel = new THREE.Vector2(); // Punkte, um die das Bild nach links und oben rückt, damit das Menü den Zug nicht verdeckt
 function kamera(dt) {
   const fl = BILD?.flug;
@@ -894,7 +902,7 @@ function schritt(jetzt) {
   for (const [was, k] of Object.entries(BILD?.klapp ?? {})) { k.t = k.dauer ? Math.min(1, k.t + dt / k.dauer) : 1; const v = mix(k.von, k.nach, k.t); if (was === 'auf') U.auf.value = v; else BILD.draht = v; if (k.t === 1) delete BILD.klapp[was]; }
   randPflegen(); const o = wegegruppe.userData.o; wegegruppe.position.set(o[0] - fokus[0], 0, o[1] - fokus[1]);
   for (const h of halte) { h.x.haus?.scale.setScalar(klemme(kopf.weit / 1500, 0.35, 1.15)); h.x.position = { x: h.q[0] - fokus[0], y: 0, z: h.q[1] - fokus[1] }; }
-  kamera(dt); malen(); bereitMelden(jetzt, m);
+  kamera(dt); malen(); if (BILD?.knips) { BILD.knips = false; if (BILD.seite && BILD.stand) knipsen(); } bereitMelden(jetzt, m);
   if (jetzt - tafel < 250) return;
   tafel = jetzt; andereLaden(zeit, hier); planen(zeit);
   const zurueck = abstand() > fit.weit * 0.6; if (($('ganz').value === 'zurueck') !== zurueck) { $('ganz').value = zurueck ? 'zurueck' : ''; $('ganz').textContent = zurueck ? 'Zum Zug' : 'Ganze Strecke'; }

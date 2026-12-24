@@ -4,6 +4,7 @@ import { LACK, hoehe as hoeheSonst, nasen } from './zugarten.js';
 import { tuerlagen } from './sbahn.js';
 import { mergeGeometries } from './bib/BufferGeometryUtils.js';
 
+export const WAND = 1.47, SCHIENE = 0.3; // halbe Wagenbreite: Die Seitenwand steht der Kamera näher als die Gleismitte. Höhe, auf der die Züge stehen
 const hoehe = (rolle, form) => (form === 'bus' ? 3.05 : hoeheSonst(rolle, form));
 // Halber Querschnitt von der Schürze zum Dach: Breite, Höhe, Lage im Bild
 const RING = [[0.84, 0, 0], [0.97, 0.05, 0.05], [1, 0.18, 0.18], [1, 0.56, 0.54], [0.97, 0.74, 0.7], [0.87, 0.87, 0.81], [0.66, 0.955, 0.89], [0.35, 0.992, 0.95], [0, 1, 1]];

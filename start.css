@@ -5,14 +5,16 @@ h1 { font: 700 34px/41px -apple-system, "SF Pro Display", "Segoe UI Variable Dis
 #app, .seite { position: fixed; inset: 0; overflow: hidden; } .seite { background: var(--grund); }
 
 /* Zug und Landschaft: Nullpunkt der Szene ist die Schiene */
-#buehne, #himmel { position: absolute; inset: 0; overflow: hidden; } #buehne { z-index: 1; pointer-events: none; } #himmel { background: var(--himmel); }
+#buehne, #hinten, #himmel { position: absolute; inset: 0; overflow: hidden; } #hinten { z-index: 0; } #buehne { z-index: 1; pointer-events: none; } #himmel { background: var(--himmel); }
 #gestirn { position: absolute; width: 84px; height: 84px; border-radius: 50%; background: var(--rot); right: 44px; top: calc(var(--ruhe) * .4 - 42px); transition: translate calc(.6s * var(--z)) var(--weich); } .nacht #gestirn { width: 56px; height: 56px; background: none; box-shadow: inset -15px -7px 0 0 #fff; }
 .druckt #gestirn { translate: 0 calc(var(--hub) * -.2); }
-#szene { position: absolute; left: 0; top: 0; width: 100%; transform-origin: 0 0; transform: translateY(var(--ruhe)); transition: transform calc(.6s * var(--z)) var(--weich); }
-.druckt #szene { transform: translateY(calc(var(--ruhe) - var(--hub))); }
-.gross #szene { transform: translate(calc(var(--w) * -.48), calc(var(--h) / 2)) scale(1.6); transition-duration: calc(.9s * var(--z)); transition-timing-function: cubic-bezier(.45,0,.15,1); }
+.szene { position: absolute; left: 0; top: 0; width: 100%; transform-origin: 0 0; transform: translateY(var(--ruhe)); transition: transform calc(.6s * var(--z)) var(--weich); }
+.druckt .szene { transform: translateY(calc(var(--ruhe) - var(--hub))); }
+.gross .szene { transform: translate(calc(var(--w) * -.48), calc(var(--h) / 2)) scale(1.6); transition-duration: calc(.9s * var(--z)); transition-timing-function: cubic-bezier(.45,0,.15,1); }
 .zuglage { position: absolute; left: 0; top: calc(-218 * var(--e)); height: calc(280 * var(--e)); width: 100%; }
-#szene svg { stroke: none; }
+#szene svg { stroke: none; } .modell, .modell canvas { position: absolute; } .modell { margin-top: calc(218 * var(--e)); } .modell canvas { top: 0; }
+/* Ersatzbild: Weiß (nachts Schwarz) ist darin durchsichtig, dahinter bleiben Himmel und Sonne */
+.misch { mix-blend-mode: darken; } .nacht .misch { mix-blend-mode: lighten; } #fueller { position: absolute; left: 0; width: 100%; background-repeat: repeat-x; background-position: 0 100%; transform-origin: 50% 100%; }
 .zuglage .zugbild { position: absolute; top: calc(138.6 * var(--e)); left: calc(var(--w) * .8 - var(--l) * var(--e)); width: calc(var(--l) * var(--e)); height: calc(80 * var(--e)); overflow: visible; }
 .boden { position: absolute; left: -100vw; width: 400vw; top: 0; height: 200vh; background: var(--boden); }
 .welt { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; z-index: 0; } .frei #buehne, .echt #buehne { visibility: hidden; }
