@@ -180,6 +180,13 @@ struct Fahren: View {
                 Button { Task { await lager.suchen() } } label: { if lager.laedt { ProgressView().tint(.white).accessibilityLabel("Sucht") } else { Text("Fahrplan drucken") } }
                     .buttonStyle(Hauptknopf()).disabled(lager.laedt)
                 if let t = lager.meldung { Text(t).font(.subheadline).foregroundStyle(Color.rotText).multilineTextAlignment(.center) }
+                if let k = lager.begleitung.karte {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 1) { Text("Wird begleitet").font(.footnote).foregroundStyle(.secondary); Text("\(Kern.ortsname(k.von.name)) nach \(Kern.ortsname(k.nach.name))").fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.8) }
+                        Spacer()
+                        Button("Beenden") { Task { await lager.begleitung.beenden() } }.fontWeight(.semibold).foregroundStyle(Color.rotText).frame(minHeight: 44).contentShape(.rect)
+                    }.padding(.horizontal, 20).frame(minHeight: 66).blattKarte()
+                }
                 if lager.standortFragbar {
                     Button { lager.standort(fragen: true) } label: {
                         HStack(spacing: 12) {
@@ -238,6 +245,11 @@ struct Fahren: View {
                 Button(da ? "Liegt bereit" : "Sammeln") { Task { await sammeln(k) } }.buttonStyle(Hauptknopf()).disabled(da).opacity(da ? 0.5 : 1)
                 if let z = lager.zug, lager.zugKarte?.id == k.id { Button("Live-Hilfe") { hilfe = Hilfe(zug: z, ziel: k.nach) }.buttonStyle(Nebenknopf()) }
             }.padding(.horizontal, 16)
+            if lager.begleitung.karte?.id == k.id {
+                Button("Nicht mehr begleiten") { Task { await lager.begleitung.beenden() } }.buttonStyle(Nebenknopf()).padding(.horizontal, 16)
+            } else if Kern.begleitbar(k) {
+                Button("Begleiten") { Task { await lager.begleiten(k) } }.buttonStyle(Nebenknopf()).padding(.horizontal, 16).accessibilityHint("Zeigt die Fahrt auf dem Sperrbildschirm und meldet sich vor dem Ausstieg")
+            }
             if let t = lager.meldung { Text(t).font(.footnote).foregroundStyle(Color.rotText) }
         }.dynamicTypeSize(...DynamicTypeSize.xLarge)
     }

@@ -128,6 +128,9 @@ struct Gedaechtnis: Codable, Equatable {
     private static func lesen<T: Decodable>(_ k: String) -> T? { UserDefaults.standard.data(forKey: k).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
     private func merken(_ k: String, _ x: some Encodable) { if !Beispiel.an { UserDefaults.standard.set(try? JSONEncoder().encode(x), forKey: k) } }
 
+    let begleitung = Begleitung()
+    func begleiten(_ k: Karte) async { meldung = await begleitung.starten(k) }
+
     // MARK: Suche
     private static let nahverkehr = "REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN,SUBWAY,TRAM,BUS,FERRY"
     func suchen() async {

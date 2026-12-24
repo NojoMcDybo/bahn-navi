@@ -148,6 +148,21 @@ import XCTest
         XCTAssertTrue(s9.waitForExistence(timeout: 15)); XCTAssertTrue(s9.label.hasPrefix("S9")); XCTAssertFalse(s9.isEnabled); sleep(4); bild("17-ohne-netz")
     }
 
+    /// Begleiten: Nach der Erlaubnis wird erst jetzt gefragt, dann steht die Fahrt in der Insel und auf dem Sperrbildschirm. Beenden räumt auf.
+    func testBegleiten() {
+        starten("tag"); tippe("Fahrplan drucken", 10); tippe("Begleiten", 10)
+        let brett = XCUIApplication(bundleIdentifier: "com.apple.springboard"), frage = brett.alerts.firstMatch
+        if frage.waitForExistence(timeout: 8) { ganz("18-frage"); frage.buttons.element(boundBy: frage.buttons.count - 1).tap() }
+        XCTAssertTrue(app.buttons["Nicht mehr begleiten"].waitForExistence(timeout: 8)); sleep(1); bild("18-begleitet")
+        XCUIDevice.shared.press(.home); sleep(3); ganz("18-insel")
+        brett.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.2); sleep(2); ganz("18-insel-offen")
+        let sperren = NSSelectorFromString("pressLockButton") // nicht öffentlich, nur für das Bild
+        XCUIDevice.shared.press(.home); if XCUIDevice.shared.responds(to: sperren) { XCUIDevice.shared.perform(sperren) }; sleep(2); XCUIDevice.shared.press(.home); sleep(3); ganz("18-sperrbildschirm")
+        app.activate(); if !app.buttons["Nicht mehr begleiten"].waitForExistence(timeout: 8) { brett.swipeUp(); app.activate() }
+        tippe("Nicht mehr begleiten", 10); XCTAssertTrue(app.buttons["Begleiten"].waitForExistence(timeout: 5))
+    }
+    private func ganz(_ name: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a) }
+
     /// Die eingebetteten Seiten liegen im Paket und laufen. Ob Fahrdaten kommen, hängt am Netz und zeigt sich nur im Bild.
     func testKarteUndLiveHilfe() {
         starten("tag")

@@ -16,6 +16,7 @@ struct Abschnitt: Codable, Hashable {
     var halte: Int? = nil
     var live: Bool? = nil
     var naechster: String? = nil
+    var ausfall: Bool? = nil
 }
 /// Zeiten sind Millisekunden seit 1970, wie im gemeinsamen Rechenkern.
 struct Karte: Codable, Hashable, Identifiable {
@@ -42,6 +43,13 @@ struct Merkzettel: Codable, Hashable { var t, w: Double; var von, nach: Ort; var
 struct Strecke: Codable { let von, nach: Ort; let zug: Abschnitt? }
 struct Naechster: Decodable { var karte: Karte?; var strecke: Strecke? }
 struct Gewohnt: Decodable { let zug: Abschnitt; let karte: Karte }
+
+/// Eine begleitete Fahrt (begleiten.js): was jetzt gilt, was danach kommt und wann
+struct Begleitstand: Decodable {
+    let da: Lage, dann: Lage?, wechsel: Double?, stand: Double
+    var zustand: Fahrt.ContentState { .init(da: da, dann: dann, stand: stand) }
+}
+struct Meldung: Decodable { let t: Double; let titel, text: String }
 
 /// Der gemeinsame Rechenkern der Webversion (kern.js), damit App und Webseite immer gleich rechnen.
 @MainActor enum Kern {
@@ -75,15 +83,18 @@ struct Gewohnt: Decodable { let zug: Abschnitt; let karte: Karte }
         let e = (try? ruf("merkzettel", json(k)) as Merkzettel?) ?? nil
         return (try? ruf("merkeFahrt", json(verlauf), json(e))) ?? verlauf
     }
+    static func begleitbar(_ k: Karte, _ t: Double = jetzt) -> Bool { (try? ruf("begleitbar", json(k), json(t))) ?? false }
+    static func begleitung(_ k: Karte, _ t: Double = jetzt) -> Begleitstand? { try? ruf("begleitung", json(k), json(t)) }
+    static func meldungen(_ k: Karte, _ t: Double = jetzt) -> [Meldung] { (try? ruf("meldungen", json(k), json(t))) ?? [] }
+    static func gefragt(_ k: Karte, _ t: Double = jetzt) -> [String] { (try? ruf("gefragt", json(k), json(t))) ?? [] }
+    /// `antworten`: fertiges JSON, Fahrt-ID zu Antwort vom Fahrplandienst
+    static func auffrischen(_ k: Karte, _ antworten: String, _ t: Double = jetzt) -> Karte? { try? ruf("auffrischen", json(k), antworten, json(t)) }
     static func stapel(_ s: [Karte]) -> [Stapel] { (try? ruf("stapel", json(s))) ?? [] }
     static func summe(_ s: [Karte]) -> Summe { (try? ruf("summe", json(s), json(jetzt))) ?? Summe(fahrten: 0, km: 0, min: 0) }
     static func weg(_ k: Karte) -> Weg { (try? ruf("weg", json(k))) ?? Weg(zeilen: [], echtzeit: "") }
 }
 
 var jetzt: Double { (Date.now.timeIntervalSince1970 * 1000).rounded() }
-private let deutsch = Locale(identifier: "de_DE")
-func datum(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms / 1000) }
-func uhr(_ ms: Double) -> String { datum(ms).formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(deutsch)) }
 func tagText(_ ms: Double) -> String { datum(ms).formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(deutsch)) }
 func dauer(_ min: Int) -> String { min < 60 ? "\(min) min" : "\(min / 60) h \(min % 60) min" }
 func minuten(_ a: Double, _ b: Double) -> Int { Int(((a - b) / 60000).rounded()) }

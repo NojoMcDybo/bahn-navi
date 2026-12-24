@@ -38,6 +38,3 @@ struct Himmel: View {
     }
     static let boden = Color(0x0B0B0C)
 }
-extension Color {
-    init(_ h: UInt32) { self.init(red: Double(h >> 16 & 255) / 255, green: Double(h >> 8 & 255) / 255, blue: Double(h & 255) / 255) }
-}

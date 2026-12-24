@@ -87,6 +87,29 @@ import XCTest
         await neu.suchen(); XCTAssertNil(neu.vermutet, "selbst gesucht ist nicht vermutet")
         neu.vergessen(); XCTAssertEqual(neu.gemerkt, Gedaechtnis()); XCTAssertFalse(FileManager.default.fileExists(atPath: datei.path()))
     }
+    /// Sperrbildschirm und Insel in jeder Lage: Bilder zum Ansehen, höchstens 160 Punkte hoch und klein genug für iOS (4 KB)
+    func testLiveAktivitaetInJederLage() async throws {
+        let k = try await karten()[1] // RE7, dann RE4
+        let min = 60_000.0, ab1 = try XCTUnwrap(k.fahrten[0].ab), an1 = try XCTUnwrap(k.fahrten[0].an), ab2 = try XCTUnwrap(k.fahrten[1].ab), an2 = try XCTUnwrap(k.fahrten[1].an)
+        let zeiten: [(String, Double)] = [("1-einsteigen", ab1 - 5 * min), ("2-im-zug", ab1 + 9 * min), ("3-raus", an1 - min), ("4-umsteigen", an1 + min), ("5-zweiter-zug", ab2 + 20 * min), ("6-angekommen", an2)]
+        XCTAssertTrue(Kern.begleitbar(k)); XCTAssertEqual(Kern.meldungen(k).count, 2)
+        for (name, t) in zeiten {
+            let b = try XCTUnwrap(Kern.begleitung(k, t)), z = b.zustand
+            XCTAssertLessThan(try JSONEncoder().encode(z).count, 4000); XCTAssertEqual(Zugbilder.spitze(b.da.bild, breite: 52, hoehe: 27)?.size, CGSize(width: 156, height: 81), b.da.bild); XCTAssertEqual(b.dann == nil, name.hasPrefix("6"))
+            for veraltet in [false, true] {
+                try ablegen(LiveKarte(stand: z, veraltet: veraltet).frame(width: 371).clipShape(.rect(cornerRadius: 24)), "20-\(name)-karte\(veraltet ? "-veraltet" : "")")
+                try ablegen(LiveInsel(stand: z, veraltet: veraltet).frame(width: 349).padding(.top, 37).background(.black), "20-\(name)-insel\(veraltet ? "-veraltet" : "")")
+            }
+            try ablegen(HStack { LiveLinks(l: b.da); Spacer(); LiveMinuten(l: b.da); LiveMinuten(l: b.da, winzig: true) }.frame(width: 270, height: 37).background(.black), "20-\(name)-klein")
+        }
+        XCTAssertEqual(Kern.begleitung(k, ab1 + 9 * min)?.da.art, .zug); XCTAssertEqual(Kern.begleitung(k, an2)?.da.art, .da)
+        XCTAssertEqual(Kern.auffrischen(k, "{}")?.id, k.id)
+    }
+    private func ablegen(_ v: some View, _ name: String) throws {
+        let r = ImageRenderer(content: v); r.scale = 3
+        let b = try XCTUnwrap(r.uiImage, name); XCTAssertLessThanOrEqual(b.size.height, 160, name)
+        let a = XCTAttachment(image: b); a.name = name; a.lifetime = .keepAlways; add(a)
+    }
     func testErsatzbild() throws {
         for n in [false, true] { XCTAssertEqual(try XCTUnwrap(Ortsbild.mitgeliefert(nacht: n)).size.width, 1680) }
         let punkt = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 2)).image { _ in }.jpegData(compressionQuality: 0.8)!

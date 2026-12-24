@@ -21,6 +21,9 @@ targets:
         excludes: [kern.js]
       - path: BahnNavi/kern.js
         buildPhase: resources
+      - path: Geteilt
+    dependencies:
+      - target: BahnNaviWidgets
     postBuildScripts:
       - name: Webseiten einpacken
         basedOnDependencyAnalysis: false
@@ -44,9 +47,33 @@ targets:
         CFBundleDevelopmentRegion: de
         ITSAppUsesNonExemptEncryption: false
         NSLocationWhenInUseUsageDescription: Bahn-Navi zeigt damit oben deinen nächsten Zug und sucht Verbindungen ab deinem Standort. Dafür geht der Standort an den Fahrplandienst Transitous. Die App merkt sich nur den letzten, nur auf diesem iPhone. In der Sammlung kannst du ihn löschen.
+        NSSupportsLiveActivities: true
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+  # Live-Aktivität auf Sperrbildschirm und Dynamic Island, später auch Widgets
+  BahnNaviWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+        excludes: [zuege, "zuege/**", Info.plist]
+      - path: Widgets/zuege
+        type: folder
+        buildPhase: resources
+      - path: Geteilt
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.nojo.bahnnavi.widgets
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Bahn-Navi
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: de
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   BahnNaviTests:
     type: bundle.unit-test
     platform: iOS

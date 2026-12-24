@@ -18,6 +18,7 @@ struct Schale: View {
         .sensoryFeedback(.selection, trigger: lager.bereich)
         .preferredColorScheme(lager.nacht ? .dark : .light)
         .task(id: phase) { while phase == .active, !Task.isCancelled { lager.lichtPruefen(); try? await Task.sleep(for: .seconds(30)) } }
+        .task(id: phase) { while phase == .active, !Task.isCancelled { await lager.begleitung.nachsehen(); try? await Task.sleep(for: .seconds(20)) } }
     }
 }
 

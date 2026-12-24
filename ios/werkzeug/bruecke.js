@@ -2,8 +2,9 @@
 import { minuten, ortsname as ohneBahnhof, kurz, UMSTIEG_MIN, zugName, sonnenhoehe } from '../../kern.js';
 import { karteAus, stapel, sammeln, summe, zustand, zugDerKarte } from '../../fahrkarte.js';
 import { merkzettel, merkeFahrt, naechster, umgebung } from '../../naechster.js';
+import { begleitbar, begleitung, meldungen, auffrischen, gefragt } from './begleiten.js';
 
-export { stapel, sammeln, summe, zustand, zugDerKarte, minuten, merkzettel, merkeFahrt, naechster };
+export { stapel, sammeln, summe, zustand, zugDerKarte, minuten, merkzettel, merkeFahrt, naechster, begleitbar, begleitung, meldungen, auffrischen, gefragt };
 
 /** Stuttgart heißt in den Daten nur „Hauptbahnhof“, dann bleibt der Name stehen. */
 export const ortsname = (n) => ohneBahnhof(n) || n;
