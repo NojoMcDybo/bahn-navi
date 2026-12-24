@@ -53,6 +53,7 @@ $('nah').onclick = () => {
   if (!navigator.geolocation) return melde('Dieser Browser gibt keinen Standort frei.');
   melde('Standort wird bestimmt …');
   navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+    if (!$('mitzeile').hidden) vonAllein();
     try {
       const ich = { lat: coords.latitude, lon: coords.longitude }, t = Date.now();
       const r = await zuege({ sued: ich.lat - 0.05, nord: ich.lat + 0.05, west: ich.lon - 0.08, ost: ich.lon + 0.08 }, 13, t, t + 60000);
@@ -264,7 +265,7 @@ function lageZeigen() {
   const l = mit.lage, name = s.zug && kurz(s.zug.name), spaet = Math.round(gemessen() / 60000), n = mit.notiz && Date.now() - mit.notiz.t < 120000 && mit.notiz;
   const ja = () => { mit.merk = { ...mit.merk, drin: true, ja: Date.now(), nicht: [...(mit.merk.nicht ?? []), l.zug?.id, l.zweiter?.id].filter(Boolean) }; notieren('ja', { merk: mit.merk }); pruefen(); };
   const nochDrin = [[`Ja, im ${name}`, ja], ['Nein, neue Route', aussteigen]], wo = l?.halt && (ortsname(l.halt.name) || l.halt.name);
-  const [titel, text, ...tasten] = !mit.an ? [] : n ? [n.titel, n.text, ['Stimmt nicht', n.zurueck]]
+  const [titel, text, ...tasten] = mit.verboten ? ['Standort nicht erlaubt', 'Gib ihn in den Einstellungen frei, dann erkenne ich die Mitfahrt.'] : !mit.an ? [] : n ? [n.titel, n.text, ['Stimmt nicht', n.zurueck]]
     : !l ? ['Standort wird bestimmt …']
     : l.fragen ? [`Sitzt du im ${name}?`, l.art === 'steht' ? `Er müsste seit ${l.seit} min weg sein, du bist noch in ${wo}.` : 'Er steht ungewöhnlich lange.', ...nochDrin]
     : l.art === 'anderer' ? [l.zweiter || !s.zug ? 'In welchem Zug sitzt du?' : `Sitzt du im ${l.zug.name}?`, s.zug ? `Dein Weg passt besser dazu als zum ${name}.` : 'Mehrere passen zu deinem Weg.', ...[l.zug, l.zweiter].filter(Boolean).map((z) => [z.name, () => umsteigen(z, false)]), ...(s.zug ? [[`Nein, im ${name}`, ja]] : [])]
@@ -278,23 +279,23 @@ function lageZeigen() {
 }
 function mitfahren(an) {
   if (!an && mit.frei) { mit.frei = null; $('tipp').hidden = true; } // ohne Standort keine Route ab hier
-  navigator.geolocation.clearWatch(mit.wache); clearInterval(mit.takt); Object.assign(mit, { an, spur: [], merk: {}, lage: null, fest: null, trip: null, andere: [], gefragt: 0, notiz: null, gerechnet: 0 });
+  navigator.geolocation.clearWatch(mit.wache); clearInterval(mit.takt); Object.assign(mit, { an, spur: [], merk: {}, lage: null, fest: null, trip: null, andere: [], gefragt: 0, notiz: null, gerechnet: 0, verboten: false });
   merken('mitfahrt', an); $('mitfahrt').checked = an; aufnahmeWechsel(); lageZeigen(); if (!an) return s.zug && rechne();
   const genau = { enableHighAccuracy: true, maximumAge: 0 }, ort = ({ coords: c }) => {
     const t = Date.now(); if (!mit.an || t - (mit.spur.at(-1)?.t ?? 0) < 4000) return;
     const q = { t, lat: c.latitude, lon: c.longitude, genau: c.accuracy }; notieren('ort', q); if (q.genau > GROB) return;
     mit.spur = [...mit.spur.filter((x) => t - x.t < 240000), q]; pruefen();
   };
-  mit.wache = navigator.geolocation.watchPosition(ort, (e) => { if (e.code === e.PERMISSION_DENIED) { mitfahren(false); melde('Der Standort ist für diese Seite aus. Ohne ihn kann ich die Mitfahrt nicht erkennen.'); } }, genau);
+  mit.wache = navigator.geolocation.watchPosition(ort, (e) => { if (e.code === e.PERMISSION_DENIED) { mitfahren(false); merken('mitfahrt', null); mit.verboten = true; lageZeigen(); } }, genau);
   // Wer still steht, bekommt von watchPosition oft nichts mehr, gerade am Bahnsteig. Dann fragen wir selbst nach.
   mit.takt = setInterval(() => { if (Date.now() - (mit.spur.at(-1)?.t ?? 0) > 9000) navigator.geolocation.getCurrentPosition(ort, () => {}, { ...genau, timeout: 12000 }); pruefen(); }, 10000); if (s.zug) rechne();
 }
-// shortcut: In der iPhone-App läuft die Seite unter bahnnavi://, dort braucht der Standort eine Brücke aus Swift (Netzseite.swift). Bis dahin fehlt der Schalter.
-if (navigator.geolocation && isSecureContext && location.protocol !== 'bahnnavi:') {
+/** Wer den Standort erlaubt hat, bekommt die Erkennung ohne weiteren Schalter, außer er hat sie selbst ausgeschaltet. */
+const vonAllein = () => { if (!mit.an && lesen('mitfahrt') !== false) mitfahren(true); };
+if (navigator.geolocation && (isSecureContext || location.protocol === 'bahnnavi:')) { // in der iPhone-App kommt der Standort aus ios/web/standort.js
   $('mitzeile').hidden = false; $('mitfahrt').onchange = (e) => mitfahren(e.target.checked);
   aufnahme({ an: () => mit.an, einschalten: () => mitfahren(true), melde, stand: () => { zugNotieren(); mit.spur.forEach((q) => notieren('ort', q)); planNotieren(mit.trip); andereNotieren(mit.andere); } });
-  // Von allein geht es nur weiter, wenn der Standort schon erlaubt ist
-  if (lesen('mitfahrt')) navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') mitfahren(true); }, () => {});
+  navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') vonAllein(); }, () => {});
 }
 setInterval(() => { if (!document.hidden) rechne(); }, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) rechne(); });

@@ -10,18 +10,22 @@ import WebKit
     /// Eine Textdatei aus dem Paket (Lizenzen), die über der Seite aufgeht
     struct Text: Identifiable { let id = UUID(); let inhalt: String }
     var text: Text?
+    private let bruecke: Standortbruecke?
 
-    /// `speicher`: Werte, die die Seite beim Start in ihrem Speicher finden soll. `huelle`: Die Seite meldet sich bei der App (`nachricht`).
-    init(_ seite: String, _ parameter: [String: String] = [:], speicher: [String: String] = [:], stil: String = "", huelle: Bool = false) {
+    /// `speicher`: Werte, die die Seite beim Start in ihrem Speicher finden soll. `huelle`: Die Seite meldet sich bei der App (`nachricht`). `standort`: Die Seite darf den Standort nutzen.
+    init(_ seite: String, _ parameter: [String: String] = [:], speicher: [String: String] = [:], stil: String = "", huelle: Bool = false, standort: Bool = false) {
         let k = WKWebViewConfiguration()
         k.setURLSchemeHandler(Paket(), forURLScheme: "bahnnavi")
         k.applicationNameForUserAgent = "BahnNavi/0.1"
         k.allowsInlineMediaPlayback = true
         var skript = speicher.sorted { $0.key < $1.key }.map { "localStorage.setItem(\(Kern.json("bahn-navi:" + $0.key)), \(Kern.json($0.value)));" }.joined()
         if !stil.isEmpty { skript += "addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = \(Kern.json(stil)); document.head.append(s); });" }
+        if standort { skript += URL(string: "bahnnavi://app/standort.js").flatMap(Netzseite.datei).flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "" }
         if !skript.isEmpty { k.userContentController.addUserScript(WKUserScript(source: skript, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         ansicht = WKWebView(frame: .zero, configuration: k)
+        bruecke = standort ? Standortbruecke() : nil
         super.init()
+        if let bruecke { bruecke.ansicht = ansicht; k.userContentController.addScriptMessageHandler(bruecke, contentWorld: .page, name: "standort") }
         if huelle { k.userContentController.add(Bote { [weak self] in self?.nachricht?($0) }, name: "huelle") }
         ansicht.navigationDelegate = self; ansicht.uiDelegate = self
         ansicht.scrollView.contentInsetAdjustmentBehavior = .never
@@ -38,6 +42,25 @@ import WebKit
         ansicht.load(URLRequest(url: u.url!))
     }
     func js(_ text: String) { ansicht.evaluateJavaScript(text) }
+    /// Die Seite ist zu. Ohne das liefe die Ortung weiter, bis iOS die Seite wegräumt.
+    func ende() { bruecke?.ende() }
+
+    /// Was gerade zuoberst liegt, dort gehen Rückfragen und das Teilen-Menü auf
+    static func oben(_ v: UIView?) -> UIViewController? {
+        var o = v?.window?.rootViewController
+        while let p = o?.presentedViewController { o = p }
+        return o
+    }
+    /// confirm() der Seite. Ohne das antwortet iOS still mit Nein.
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage frage: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        guard let oben = Self.oben(webView) else { return false }
+        return await withCheckedContinuation { k in
+            let a = UIAlertController(title: nil, message: frage, preferredStyle: .alert)
+            a.addAction(UIAlertAction(title: "Abbrechen", style: .cancel) { _ in k.resume(returning: false) })
+            a.addAction(UIAlertAction(title: "OK", style: .default) { _ in k.resume(returning: true) })
+            oben.present(a, animated: true)
+        }
+    }
 
     /// Wird der Speicher knapp, beendet iOS ruhende Seiten. Ohne Neuladen bliebe die Karte danach leer.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if let beendet { beendet() } else { webView.reload() } }
@@ -123,13 +146,13 @@ struct LiveHilfe: View {
     init(zug: Abschnitt, ziel: Ort, lichtOrt: String) {
         struct Zug: Encodable { let tripId, name, richtung: String }
         let z = Zug(tripId: zug.tripId ?? "", name: zug.voll ?? zug.name ?? "Zug", richtung: zug.richtung ?? "")
-        _seite = State(initialValue: Netzseite("index.html", speicher: ["zug": Kern.json(z), "ziel": Kern.json(ziel), "plan": "null", "von": lichtOrt], stil: "header h1 { display: none }"))
+        _seite = State(initialValue: Netzseite("index.html", speicher: ["zug": Kern.json(z), "ziel": Kern.json(ziel), "plan": "null", "von": lichtOrt], stil: "header h1 { display: none }", standort: true))
     }
     var body: some View {
         NavigationStack {
             NetzAnsicht(seite: seite).ignoresSafeArea(edges: .bottom)
                 .navigationTitle("Live-Hilfe").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { zu() } } }
-        }
+        }.onDisappear { seite.ende() }
     }
 }

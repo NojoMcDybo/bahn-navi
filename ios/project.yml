@@ -30,7 +30,7 @@ targets:
           rm -rf "$ziel" && mkdir -p "$ziel" && cd "$SRCROOT/.."
           for d in karte.html welt.html index.html grund.css stil.css icon-192.png *.js; do case "$d" in *.test.js) ;; *) cp "$d" "$ziel/" ;; esac; done
           cp -R bib bilder "$ziel/" # Bibliotheken samt lizenzen.txt, Bilder im Ansichtsmenü
-          cp ios/web/huelle.* "$ziel/" # nur in der App: das Kopfbild mit Zug und Ort (Szene.swift)
+          cp ios/web/huelle.* ios/web/standort.js "$ziel/" # nur in der App: das Kopfbild mit Zug und Ort (Szene.swift) und der Standort für die Live-Hilfe (Standort.swift)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.nojo.bahnnavi
@@ -43,7 +43,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: de
         ITSAppUsesNonExemptEncryption: false
-        NSLocationWhenInUseUsageDescription: Bahn-Navi zeigt damit oben deinen nächsten Zug und sucht Verbindungen ab deinem Standort. Dafür geht der Standort an den Fahrplandienst Transitous. Die App merkt sich nur den letzten, nur auf diesem iPhone. In der Sammlung kannst du ihn löschen.
+        NSLocationWhenInUseUsageDescription: Bahn-Navi zeigt damit oben deinen nächsten Zug, sucht Verbindungen ab deinem Standort und erkennt in der Live-Hilfe, ob du im Zug sitzt. Dafür geht der Standort an den Fahrplandienst Transitous. Die App merkt sich nur den letzten, nur auf diesem iPhone. In der Sammlung kannst du ihn löschen. Deinen Weg zeichnet sie nur auf, wenn du eine Aufnahme startest.
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
