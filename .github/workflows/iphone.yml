@@ -93,11 +93,13 @@ jobs:
       - name: Projekt erzeugen
         run: brew install xcodegen && xcodegen generate
       - name: Archiv bauen
-        # ohne Signatur, die kommt beim Export
+        # ohne Signatur, die kommt beim Export. Die Rechte (App-Gruppe) stehen aber nur in einer Signatur, deshalb eine vorläufige, von innen nach außen
         run: |
           xcodebuild archive -quiet -project BahnNavi.xcodeproj -scheme BahnNavi -configuration Release \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/BahnNavi.xcarchive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          APP="$RUNNER_TEMP/BahnNavi.xcarchive/Products/Applications/BahnNavi.app"
+          for z in "$APP/PlugIns/BahnNaviWidgets.appex" "$APP"; do codesign --force --sign - --entitlements BahnNavi.entitlements "$z"; done
       - name: Signieren und hochladen
         run: |
           KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"

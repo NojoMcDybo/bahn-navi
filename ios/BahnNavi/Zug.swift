@@ -4,6 +4,8 @@ import SwiftUI
 struct Ortsbild: Codable, Equatable {
     let bild: String
     let je, b: Double
+    /// Der Bahnhof darauf, wenn es sicher einer ist
+    var ort: Punkt? = nil
     var ui: UIImage? { bild.firstIndex(of: ",").flatMap { Data(base64Encoded: String(bild[bild.index(after: $0)...])) }.flatMap { UIImage(data: $0) } }
     /// Mitgeliefert für das allererste Öffnen: eigene Aufnahme aus Winterberg
     static func mitgeliefert(nacht: Bool) -> UIImage? { URL(string: "bahnnavi://app/bilder/ort-\(nacht ? "nacht" : "tag").webp").flatMap(Netzseite.datei).flatMap { UIImage(contentsOfFile: $0.path()) } }

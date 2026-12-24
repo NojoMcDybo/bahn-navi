@@ -37,6 +37,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.nojo.bahnnavi
+        CODE_SIGN_ENTITLEMENTS: BahnNavi.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: BahnNavi/Info.plist
@@ -46,12 +47,12 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: de
         ITSAppUsesNonExemptEncryption: false
-        NSLocationWhenInUseUsageDescription: Bahn-Navi zeigt damit oben deinen nächsten Zug und sucht Verbindungen ab deinem Standort. Dafür geht der Standort an den Fahrplandienst Transitous. Die App merkt sich nur den letzten, nur auf diesem iPhone. In der Sammlung kannst du ihn löschen.
+        NSLocationWhenInUseUsageDescription: Bahn-Navi zeigt damit oben und in den Widgets deinen nächsten Zug und sucht Verbindungen ab deinem Standort. Dafür geht der Standort an den Fahrplandienst Transitous. Die App merkt sich nur den letzten, nur auf diesem iPhone. In der Sammlung kannst du ihn löschen.
         NSSupportsLiveActivities: true
         UILaunchScreen: {}
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-  # Live-Aktivität auf Sperrbildschirm und Dynamic Island, später auch Widgets
+  # Widgets und die Live-Aktivität auf Sperrbildschirm und Dynamic Island
   BahnNaviWidgets:
     type: app-extension
     platform: iOS
@@ -62,9 +63,17 @@ targets:
         type: folder
         buildPhase: resources
       - path: Geteilt
+      # Die Widgets rechnen und fragen selbst, mit demselben Kern wie die App
+      - path: BahnNavi/Kern.swift
+      - path: BahnNavi/Dienst.swift
+      - path: BahnNavi/kern.js
+        buildPhase: resources
+      - path: BahnNavi/PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.nojo.bahnnavi.widgets
+        CODE_SIGN_ENTITLEMENTS: BahnNavi.entitlements
     info:
       path: Widgets/Info.plist
       properties:
@@ -72,6 +81,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: de
+        NSWidgetWantsLocation: true
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
   BahnNaviTests:

@@ -16,7 +16,7 @@ export function packen() {
     for (const [, zeile] of readFileSync(hier(pfad), 'utf8').matchAll(/^export const (.+)$/gm)) for (const [, n] of zeile.matchAll(/, ([A-Z][A-Z_]*) = /g)) if (!namen.includes(n)) namen.push(n);
     return `const m_${name} = (() => {\n${text}\nreturn { ${namen.join(', ')} };\n})();\n`;
   };
-  return `// Erzeugt mit: node ios/werkzeug/kern.mjs. Nicht von Hand ändern.\n'use strict';\n${modul('kern', '../../kern.js')}${modul('fahrkarte', '../../fahrkarte.js')}${modul('naechster', '../../naechster.js')}${modul('zugarten', '../../zugarten.js')}${modul('zeichnung', '../../zeichnung.js')}${modul('sbahn', '../../sbahn.js')}${modul('begleiten', './begleiten.js')}${modul('bruecke', './bruecke.js')}var ruf = (name, text) => JSON.stringify(m_bruecke[name](...JSON.parse(text)) ?? null);\n`;
+  return `// Erzeugt mit: node ios/werkzeug/kern.mjs. Nicht von Hand ändern.\n'use strict';\n${modul('kern', '../../kern.js')}${modul('fahrkarte', '../../fahrkarte.js')}${modul('naechster', '../../naechster.js')}${modul('zugarten', '../../zugarten.js')}${modul('zeichnung', '../../zeichnung.js')}${modul('sbahn', '../../sbahn.js')}${modul('begleiten', './begleiten.js')}${modul('widgets', './widgets.js')}${modul('bruecke', './bruecke.js')}var ruf = (name, text) => JSON.stringify(m_bruecke[name](...JSON.parse(text)) ?? null);\n`;
 }
 export const ZIEL = hier('../BahnNavi/kern.js');
 if (process.argv[1] === fileURLToPath(import.meta.url)) { writeFileSync(ZIEL, packen()); console.log('kern.js geschrieben'); }

@@ -6,6 +6,10 @@ import Foundation
 enum Dienst {
     struct Fehler: LocalizedError { let text: String; var errorDescription: String? { text } }
 
+    static let nahverkehr = "REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN,SUBWAY,TRAM,BUS,FERRY"
+    /// Was auf der Abfahrtstafel steht
+    static let zuege = "HIGHSPEED_RAIL,LONG_DISTANCE,REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN"
+
     static func hole(_ pfad: String, _ parameter: [String: String]) async throws -> String {
         #if DEBUG
         if Beispiel.ohneNetz { throw Fehler(text: "Keine Verbindung zum Internet.") }

@@ -77,7 +77,8 @@ import SwiftUI
         if d["geladen"] != nil { geladen = true; schlange.forEach { seite?.js($0) }; schlange = [] }
         if let t = d["trip"] as? String, t == zug?.z.tripId, let ort = d["wo"] as? String { wo = ort }
         if let o = d["ortsbild"] as? [String: Any], let bild = o["bild"] as? String, let je = o["je"] as? Double, let b = o["b"] as? Double, je > 0, bild.hasPrefix("data:image/"), bild.count < 3_000_000 {
-            let neu = Ortsbild(bild: bild, je: je, b: b), nacht = d["nacht"] as? Bool == true
+            let dort = (o["ort"] as? [String: Double]).flatMap { p in p["lat"].flatMap { lat in p["lon"].map { Punkt(lat: lat, lon: $0) } } }
+            let neu = Ortsbild(bild: bild, je: je, b: b, ort: dort), nacht = d["nacht"] as? Bool == true
             if nacht { bilder.nacht = neu } else { bilder.tag = neu }
             neuesBild?(neu, nacht)
         }

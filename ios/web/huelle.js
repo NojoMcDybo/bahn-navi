@@ -147,7 +147,8 @@ async function schwenken(ich) {
   ich.rahmen.style.opacity = 0; ich.rahmen.style.mixBlendMode = ''; ich.steht = false; fuellen(1); daheim(ich); abloesen(ich); // Zug und Ersatzbild stehen davor
 }
 async function merken({ dunkel, bild, je, b }) {
-  const c = ohneHimmel(await bildLaden(bild), dunkel); if (!c.toDataURL) return; const x = { bild: c.toDataURL(), je, b };
+  const z = zug?.z, dort = z && welt?.trip === z.tripId && z.ab && (zug.k || z.ab > Date.now()) ? z.ort : null; // nur vor der Abfahrt zeigt das Bild sicher den Bahnhof, die Widgets nehmen es dafür
+  const c = ohneHimmel(await bildLaden(bild), dunkel); if (!c.toDataURL) return; const x = { bild: c.toDataURL(), je, b, ...(dort && { ort: dort }) };
   F[dunkel ? 'nacht' : 'tag'] = x; app({ ortsbild: x, nacht: !!dunkel }); if (klasse.contains('echt')) fuellerStellen();
 }
 addEventListener('message', ({ origin, source, data: d }) => {

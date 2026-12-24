@@ -50,7 +50,7 @@ test('Auffrischen: neue Zeiten und Gleise, Ringlinie, Ausfall, Echtzeit kurz weg
   assert.equal(auffrischen(k, { S9: trip({ realTime: false }) }, T + M), k); assert.equal(auffrischen(k, {}, T + M), k); assert.equal(auffrischen(k, { S9: trip({ realTime: false, cancelled: true }) }, T).abschnitte[0].ausfall, true);
   assert.deepEqual(gefragt(k, T), ['S9', 'RE6']); assert.deepEqual(gefragt(k, T + 20 * M), ['RE6']);
 });
-test('Zu jedem Zug liegt ein Bild für die Insel bereit', () => {
-  const alle = [...alleZuege().keys()]; assert.ok(alle.length > 100); assert.deepEqual(alle.filter((id) => !existsSync(`${ZIEL}${id}.webp`)), [], 'node ios/werkzeug/zugbilder.mjs ausführen');
+test('Zu jedem Zug liegt ein Bild für Insel und Widgets bereit', () => {
+  const alle = [...alleZuege().keys()]; assert.ok(alle.length > 100); assert.deepEqual(alle.filter((id) => !existsSync(`${ZIEL}${id}.webp`) || !existsSync(`${ZIEL}${id}-t.webp`)), [], 'node ios/werkzeug/zugbilder.mjs ausführen');
   const s9 = REISE().abschnitte[0]; assert.equal(zugbild(s9), 'flirt5xl-1-vrr'); assert.equal(begleitung(REISE(), T).da.bild, 'flirt5xl-1-vrr');
 });

@@ -105,6 +105,41 @@ import XCTest
         XCTAssertEqual(Kern.begleitung(k, ab1 + 9 * min)?.da.art, .zug); XCTAssertEqual(Kern.begleitung(k, an2)?.da.art, .da)
         XCTAssertEqual(Kern.auffrischen(k, "{}")?.id, k.id)
     }
+    /// Widgets vom gemeinsamen Ordner bis zum Bild: leere Zustände, Einträge im Voraus, hell, dunkel und getönt
+    func testWidgetsInJederLage() async throws {
+        let ordner = URL.temporaryDirectory.appending(path: UUID().uuidString), t = jetzt
+        defer { try? FileManager.default.removeItem(at: ordner) }
+        func leer(_ art: Widgetart, _ soll: Leer) async { if case .leer(let l) = await Zeitplan.machen(art, ort: nil, ordner, t).eintraege[0].inhalt { XCTAssertEqual(l, soll) } else { XCTFail("\(art) ist nicht leer") } }
+        await leer(.zug, .app)
+        Gruppe.schreiben(Geteilt(), "app.json", ordner); await leer(.zug, .strecke); await leer(.tafel, .bahnhof)
+        // Eine gewohnte Strecke ab Bottrop, dazu der echte Ort hinter dem Zug
+        Gruppe.schreiben(Geteilt(verlauf: [Beispiel.s9]), "app.json", ordner)
+        let gruen = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 300)).image { UIColor.systemGreen.setFill(); $0.fill(CGRect(x: 0, y: 200, width: 1200, height: 100)) }
+        for nacht in [false, true] { Gruppe.ortsbild(gruen, breite: 96, an: Punkt(lat: 51.5096, lon: 6.9369), nacht: nacht, ordner) }
+        XCTAssertNotNil(Gruppe.ortsbild(an: Punkt(lat: 51.512, lon: 6.937), nacht: false, ordner)); XCTAssertNil(Gruppe.ortsbild(an: Punkt(lat: 51.45, lon: 7.01), nacht: false, ordner), "ein fremder Ort steht nie im Widget")
+        var alle: [(String, Widgetart, Eintrag)] = []
+        for art in [Widgetart.zug, .weg, .tafel] {
+            let p = await Zeitplan.machen(art, ort: nil, ordner, t)
+            XCTAssertGreaterThan(p.eintraege.count, 2); XCTAssertEqual(p.eintraege.map(\.date), p.eintraege.map(\.date).sorted()); XCTAssertGreaterThanOrEqual(p.wieder, datum(t + 900_000))
+            alle.append(("\(art)", art, p.eintraege[0])); alle.append(("\(art)-alt", art, try XCTUnwrap(p.eintraege.first { !$0.stand.isEmpty })))
+        }
+        let weg = [Stueck(linie: "RB89", min: 27), Stueck(linie: "", min: 7), Stueck(linie: "RE6", min: 46), Stueck(linie: "", min: 11), Stueck(linie: "S9", min: 16)]
+        let letzte = Eintrag(date: .now, inhalt: .weg(WegInhalt(los: true, zaehlen: true, bis: t + 720_000, an: t + 7_140_000, ab: t + 720_000, wann: "um 23:10", linie: "RB89", richtung: "Paderborn", hier: "Münster", gleis: "3", steig: "Gleis", bild: "flirt3-1-privat", ziel: "in Bottrop", umstieg: "Umstieg Hamm und Essen", stelle: nil, spaet: 0, letzte: true, weg: weg)))
+        let zeilen = [("S9", "Hagen", "1", false), ("RE44", "Moers", "2", false), ("RE14", "Borken", "", false), ("S9", "Recklinghausen", "3", true)].enumerated().map { Abfahrt(id: "\($0)", ab: t + Double($0) * 300_000, linie: $1.0, richtung: $1.1, gleis: $1.2, spaet: 0, dein: $1.3) }
+        alle += [("zug-letzte", .zug, letzte), ("weg-letzte", .weg, letzte), ("tafel-dein", .tafel, Eintrag(date: .now, inhalt: .tafel(TafelInhalt(name: "Bottrop Hbf", klein: Array(zeilen.suffix(3)), mittel: zeilen, eins: zeilen[3]))))]
+        alle += [Leer.app, .strecke, .hier, .bahnhof, .netz, .ende].map { ("leer-\($0)", Widgetart.zug, Eintrag(date: .now, inhalt: .leer($0))) }
+        for (name, art, e) in alle {
+            XCTAssertFalse(e.ansage.isEmpty)
+            for (licht, dunkel, farbig) in [("hell", false, true), ("dunkel", true, true), ("getoent", true, false)] {
+                for mittel in [false, true] {
+                    let s = Aussehen(dunkel: dunkel, farbig: farbig, mittel: mittel)
+                    let grund = !farbig ? Color(0x26324A) : { if case .tafel = e.inhalt { Color(0x0B0B0C) } else { s.grund } }()
+                    try ablegen(HomeWidget(e: e, art: art, s: s, ordner: ordner).frame(width: mittel ? 338 : 158, height: 158).background(grund).environment(\.colorScheme, dunkel ? .dark : .light), "30-\(name)-\(mittel ? "mittel" : "klein")-\(licht)")
+                }
+            }
+            try ablegen(HStack { RundWidget(e: e, art: art).frame(width: 72, height: 72).background(.white.opacity(0.2), in: .circle); EckWidget(e: e, art: art).frame(width: 160, height: 72) }.padding(8).background(Color(0x26324A)).environment(\.colorScheme, .dark), "30-\(name)-sperre")
+        }
+    }
     private func ablegen(_ v: some View, _ name: String) throws {
         let r = ImageRenderer(content: v); r.scale = 3
         let b = try XCTUnwrap(r.uiImage, name); XCTAssertLessThanOrEqual(b.size.height, 160, name)

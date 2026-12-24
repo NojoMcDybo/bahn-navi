@@ -24,7 +24,6 @@ enum Ablage {
 
 /// Woraus die App den nächsten Zug rät, dazu die Ersatzbilder. Bleibt auf diesem iPhone, auch nicht im Backup, und lässt sich in der Sammlung vergessen.
 struct Gedaechtnis: Codable, Equatable {
-    struct Stelle: Codable, Equatable { var lat, lon, t: Double }
     var verlauf: [Merkzettel] = []
     var ort: Stelle?
     var tag, nacht: Ortsbild?
@@ -109,7 +108,10 @@ struct Gedaechtnis: Codable, Equatable {
         guard let ui = b.ui else { return }
         if nacht { gemerkt.nacht = b; bildNacht = ui } else { gemerkt.tag = b; bildTag = ui }
         gemerkt.schreiben(gedaechtnis)
+        if let p = b.ort, !Beispiel.frisch { Gruppe.ortsbild(ui, breite: b.b / b.je, an: p, nacht: nacht) }
     }
+    /// Kopie für die Widgets, sie raten damit denselben Zug wie das Kopfbild
+    var geteilt: Geteilt { Geteilt(sammlung: sammlung, verlauf: gemerkt.verlauf, ort: gemerkt.ort, nurNah: nurNah) }
     /// Die Karte liegt fertig gedruckt da
     func gedruckt(_ k: Karte) {
         let neu = Kern.merkeFahrt(gemerkt.verlauf, k)
@@ -118,6 +120,7 @@ struct Gedaechtnis: Codable, Equatable {
     func vergessen() {
         ortung?.cancel(); gemerkt = Gedaechtnis(); bildTag = nil; bildNacht = nil; ort = nil
         try? FileManager.default.removeItem(at: gedaechtnis)
+        if !Beispiel.frisch { Gruppe.vergessen() }
     }
     func lichtPruefen() {
         let n = Beispiel.licht.map { $0 == "nacht" } ?? Kern.istNacht(von)
@@ -132,7 +135,6 @@ struct Gedaechtnis: Codable, Equatable {
     func begleiten(_ k: Karte) async { meldung = await begleitung.starten(k) }
 
     // MARK: Suche
-    private static let nahverkehr = "REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN,SUBWAY,TRAM,BUS,FERRY"
     func suchen() async {
         guard let von else { meldung = "Wo startest du?"; return }
         guard let nach else { meldung = "Wohin soll es gehen?"; return }
@@ -166,7 +168,7 @@ struct Gedaechtnis: Codable, Equatable {
     private func abfragen(_ von: Ort, _ nach: Ort, seite: String? = nil) async throws -> Verbindungen {
         var p = ["fromPlace": von.id, "toPlace": nach.id, "time": (zeitart == .jetzt ? Date.now : zeit).formatted(.iso8601), "numItineraries": "4", "language": "de"]
         if zeitart == .an { p["arriveBy"] = "true" }
-        if nurNah { p["transitModes"] = Self.nahverkehr }
+        if nurNah { p["transitModes"] = Dienst.nahverkehr }
         if let seite { p["pageCursor"] = seite }
         return try await Kern.ruf("verbindungen", Dienst.hole("v6/plan", p), Kern.json(von), Kern.json(nach), Kern.json(jetzt))
     }
@@ -222,7 +224,7 @@ struct Gedaechtnis: Codable, Equatable {
             }
             do {
                 var p = ["fromPlace": s.von.id, "toPlace": s.nach.id, "time": datum(t).formatted(.iso8601), "numItineraries": "4", "language": "de"]
-                if nurNah { p["transitModes"] = Self.nahverkehr }
+                if nurNah { p["transitModes"] = Dienst.nahverkehr }
                 let a: Gewohnt? = try await Kern.ruf("gewohnt", Dienst.hole("v6/plan", p), Kern.json(s), Kern.json(t))
                 guard gilt() else { return }
                 if let a { vermutet = Vermutet(id: id, t: t); return zugSetzen(a.zug, a.karte) }
@@ -233,7 +235,7 @@ struct Gedaechtnis: Codable, Equatable {
         }
         if let ort {
             // Auf drei Nachkommastellen gerundet, der genaue Standort bleibt hier
-            let p = ["center": String(format: "%.3f,%.3f", ort.lat, ort.lon), "radius": "1500", "n": "30", "mode": "HIGHSPEED_RAIL,LONG_DISTANCE,REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN", "time": datum(t).formatted(.iso8601), "language": "de"]
+            let p = ["center": String(format: "%.3f,%.3f", ort.lat, ort.lon), "radius": "1500", "n": "30", "mode": Dienst.zuege, "time": datum(t).formatted(.iso8601), "language": "de"]
             let z = try? await Kern.ruf("inDerNaehe", Dienst.hole("v6/stoptimes", p), Kern.json(t)) as Abschnitt?
             guard gilt() else { return }
             if let z { vermutet = Vermutet(id: z.von ?? "", t: t); return zugSetzen(z, nil) }

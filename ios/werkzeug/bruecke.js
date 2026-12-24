@@ -3,8 +3,9 @@ import { minuten, ortsname as ohneBahnhof, kurz, UMSTIEG_MIN, zugName, sonnenhoe
 import { karteAus, stapel, sammeln, summe, zustand, zugDerKarte } from '../../fahrkarte.js';
 import { merkzettel, merkeFahrt, naechster, umgebung } from '../../naechster.js';
 import { begleitbar, begleitung, meldungen, auffrischen, gefragt } from './begleiten.js';
+import { wahl, tafelFrage, nachtFrage, letzteGute, abfahrten, zeitplan } from './widgets.js';
 
-export { stapel, sammeln, summe, zustand, zugDerKarte, minuten, merkzettel, merkeFahrt, naechster, begleitbar, begleitung, meldungen, auffrischen, gefragt };
+export { stapel, sammeln, summe, zustand, zugDerKarte, minuten, merkzettel, merkeFahrt, naechster, begleitbar, begleitung, meldungen, auffrischen, gefragt, wahl, tafelFrage, nachtFrage, letzteGute, abfahrten, zeitplan };
 
 /** Stuttgart heißt in den Daten nur „Hauptbahnhof“, dann bleibt der Name stehen. */
 export const ortsname = (n) => ohneBahnhof(n) || n;
@@ -14,8 +15,8 @@ export const istNacht = (t, ort) => sonnenhoehe(t, ort ?? { lat: 51.2, lon: 10.4
 // ---------- Suche ----------
 /** Aus dem Standort wird die Haltestelle, an der man einsteigt. So landet nie eine Privatadresse in der Sammlung. */
 const startHalt = (it, von) => { const h = it.legs.find((l) => l.tripId)?.from; return von.hier && h ? { name: h.name, lat: h.lat, lon: h.lon, id: h.stopId ?? `${h.lat},${h.lon}` } : von; };
-export function verbindungen(antwort, von, nach, jetzt) {
-  const karten = (antwort.itineraries ?? []).map((it) => karteAus(it, startHalt(it, von), nach)).filter(Boolean).map((k) => ({ ...k, stand: jetzt })).sort((a, b) => a.ab - b.ab || a.an - b.an).slice(0, 4);
+export function verbindungen(antwort, von, nach, jetzt, zahl = 4) {
+  const karten = (antwort.itineraries ?? []).map((it) => karteAus(it, startHalt(it, von), nach)).filter(Boolean).map((k) => ({ ...k, stand: jetzt })).sort((a, b) => a.ab - b.ab || a.an - b.an).slice(0, zahl);
   // Gedruckt wird die früheste Ankunft, bei Gleichstand die spätere Abfahrt
   const beste = karten.reduce((b, k, i) => (k.an < karten[b].an || (k.an === karten[b].an && k.ab > karten[b].ab) ? i : b), 0);
   return { karten, beste, weiter: antwort.nextPageCursor || null, zuFuss: !karten.length && !!antwort.direct?.length };

@@ -109,7 +109,7 @@ test('Bewegung reduzieren: sofort umschalten, aber erst mit fertigem Bild', asyn
 });
 test('Der Ort von eben ist das Ersatzbild von morgen, und auf anderen Reitern geht der echte zu', async (t) => {
   const f = await steht(t), [r] = f.rahmen; await f.lauf(1500); assert.ok(r.post.some((p) => p.knipsen)); r.sag({ ortsbild: { bild: 'data:x', je: 12.7, b: 400, dunkel: 0 } }); await f.lauf(20);
-  assert.deepEqual(f.app.at(-1), { ortsbild: { bild: 'data:ohne-himmel', je: 12.7, b: 400 }, nacht: false }); assert.equal(f.ids.fueller.firstChild.von, 'data:ohne-himmel'); f.film.length = 0;
+  assert.deepEqual(f.app.at(-1), { ortsbild: { bild: 'data:ohne-himmel', je: 12.7, b: 400, ort: { lat: 51.45, lon: 7 } }, nacht: false }); assert.equal(f.ids.fueller.firstChild.von, 'data:ohne-himmel'); f.film.length = 0;
   f.h.reiter(false); await f.lauf(50); assert.equal(f.rahmen.length, 0); assert.equal(f.zug(), true); f.h.reiter(true); await f.lauf(400); assert.equal(f.rahmen.length, 1); f.nieLeer();
   f.h.mass({ ...MASS, w: 900 }); await f.lauf(20); assert.equal(f.ids.fueller.firstChild.von, 'bilder/ort-tag.webp', 'zu schmal für das neue Maß'); f.h.fueller(null, null);
 });
