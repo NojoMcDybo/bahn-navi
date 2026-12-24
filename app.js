@@ -1,6 +1,7 @@
 import { hole, iso, zuege, fahrtHolen } from './api.js';
 import { uhr, dauer, merken, lesen, el, treffer, suche, licht } from './teile.js';
 import { GROB, lage, kandidaten, korrektur, anpassen } from './mitfahrt.js';
+import { aufnahme, aufnahmeWechsel, notieren, planNotieren, andereNotieren, lageNotieren } from './aufnahme.js';
 import { fahrplan, ortsname, knappeChance, antwortGilt, kurz, NAHVERKEHR, echtzeitVerloren, naechsteHalte, besteWeiterfahrt, empfehlung, hinweis, minuten, zugName, meter, polylinie, strecke, punktBei, wegAnteil } from './kern.js';
 
 const $ = (id) => document.getElementById(id);
@@ -14,11 +15,12 @@ function melde(text) { $('meldung').textContent = text ?? ''; $('meldung').hidde
 // ---------- Auswahl ----------
 /** Mitfahrt: Standorte der letzten Minuten, die erkannte Lage, `fest` die letzte mit gemessener Verspätung und `frei`, der Ort, ab dem ohne Zug neu gesucht wird. */
 const mit = { an: false, spur: [], merk: {}, lage: null, fest: null, trip: null, andere: [], gefragt: 0, frei: null, notiz: null };
-function ohneZug(merk = {}) { s.zug = null; s.plan = null; merken('zug', null); merken('plan', null); mit.merk = { nicht: mit.merk.nicht, ...merk }; mit.trip = mit.lage = mit.fest = mit.frei = mit.notiz = null; }
+function ohneZug(merk = {}) { s.zug = null; s.plan = null; merken('zug', null); merken('plan', null); mit.merk = { nicht: mit.merk.nicht, ...merk }; mit.trip = mit.lage = mit.fest = mit.frei = mit.notiz = null; zugNotieren(); }
+const zugNotieren = () => notieren('zug', { id: s.zug?.tripId ?? null, name: s.zug?.name, merk: mit.merk });
 const zugNehmen = (tripId, name, richtung, merk = {}) => {
   mit.merk = { nicht: mit.merk.nicht, ...merk }; mit.trip = mit.lage = mit.fest = mit.frei = mit.notiz = null;
   s.zug = { tripId, name, richtung }; s.plan = null;
-  merken('zug', s.zug); merken('plan', null);
+  merken('zug', s.zug); merken('plan', null); zugNotieren();
   $('zugtreffer').replaceChildren();
   neu();
 };
@@ -196,7 +198,7 @@ function neu() {
 async function tripHolen() {
   const id = s.zug.tripId, trip = await fahrtHolen(id); if (s.zug?.tripId !== id) return null;
   if (mit.trip && echtzeitVerloren(trip.legs[0], s.zug.live)) return trip; // reine Planzeiten sähen aus wie eine Verspätung
-  mit.trip = mit.an && trip.legs[0].legGeometry?.points ? { id, ...fahrplan(trip) } : null; pruefen(false);
+  mit.trip = mit.an && trip.legs[0].legGeometry?.points ? { id, ...fahrplan(trip) } : null; planNotieren(mit.trip); pruefen(false);
   return trip;
 }
 /** Verspätung laut Standort. Im Tunnel gilt die letzte noch zehn Minuten. */
@@ -245,11 +247,11 @@ async function umsteigen(zug, sicher) {
 }
 async function umgebung() {
   const q = grob(mit.spur.at(-1)), t = Date.now(); if (t - mit.gefragt < 60000) return; mit.gefragt = t;
-  try { mit.andere = kandidaten(await zuege({ sued: q.lat - 0.05, nord: q.lat + 0.05, west: q.lon - 0.08, ost: q.lon + 0.08 }, 13, t - 15 * 60000, t + 60000)); pruefen(); } catch { /* der nächste Versuch kommt in einer Minute */ }
+  try { mit.andere = kandidaten(await zuege({ sued: q.lat - 0.05, nord: q.lat + 0.05, west: q.lon - 0.08, ost: q.lon + 0.08 }, 13, t - 15 * 60000, t + 60000)); andereNotieren(mit.andere); pruefen(); } catch { /* der nächste Versuch kommt in einer Minute */ }
 }
 function pruefen(rechnen = true) {
   if (!mit.an || (s.zug && !mit.trip)) return;
-  const l = lage({ spur: mit.spur, eigener: mit.trip, andere: mit.andere, jetzt: Date.now(), merk: mit.merk }); mit.lage = l; mit.merk = l.merk;
+  const l = lage({ spur: mit.spur, eigener: mit.trip, andere: mit.andere, jetzt: Date.now(), merk: mit.merk }); mit.lage = l; mit.merk = l.merk; lageNotieren(l);
   if (l.art === 'zug' || l.art === 'steht') mit.fest = { ...l, t: Date.now() }; else if (l.art !== 'unklar') mit.fest = null;
   if (l.suchen) umgebung();
   if (l.art === 'anderer' && l.sicher) return umsteigen(l.zug, true);
@@ -260,7 +262,7 @@ function pruefen(rechnen = true) {
 }
 function lageZeigen() {
   const l = mit.lage, name = s.zug && kurz(s.zug.name), spaet = Math.round(gemessen() / 60000), n = mit.notiz && Date.now() - mit.notiz.t < 120000 && mit.notiz;
-  const ja = () => { mit.merk = { ...mit.merk, drin: true, ja: Date.now(), nicht: [...(mit.merk.nicht ?? []), l.zug?.id, l.zweiter?.id].filter(Boolean) }; pruefen(); };
+  const ja = () => { mit.merk = { ...mit.merk, drin: true, ja: Date.now(), nicht: [...(mit.merk.nicht ?? []), l.zug?.id, l.zweiter?.id].filter(Boolean) }; notieren('ja', { merk: mit.merk }); pruefen(); };
   const nochDrin = [[`Ja, im ${name}`, ja], ['Nein, neue Route', aussteigen]], wo = l?.halt && (ortsname(l.halt.name) || l.halt.name);
   const [titel, text, ...tasten] = !mit.an ? [] : n ? [n.titel, n.text, ['Stimmt nicht', n.zurueck]]
     : !l ? ['Standort wird bestimmt …']
@@ -277,10 +279,11 @@ function lageZeigen() {
 function mitfahren(an) {
   if (!an && mit.frei) { mit.frei = null; $('tipp').hidden = true; } // ohne Standort keine Route ab hier
   navigator.geolocation.clearWatch(mit.wache); clearInterval(mit.takt); Object.assign(mit, { an, spur: [], merk: {}, lage: null, fest: null, trip: null, andere: [], gefragt: 0, notiz: null, gerechnet: 0 });
-  merken('mitfahrt', an); $('mitfahrt').checked = an; lageZeigen(); if (!an) return s.zug && rechne();
+  merken('mitfahrt', an); $('mitfahrt').checked = an; aufnahmeWechsel(); lageZeigen(); if (!an) return s.zug && rechne();
   const genau = { enableHighAccuracy: true, maximumAge: 0 }, ort = ({ coords: c }) => {
-    const t = Date.now(); if (!mit.an || t - (mit.spur.at(-1)?.t ?? 0) < 4000 || c.accuracy > GROB) return;
-    mit.spur = [...mit.spur.filter((q) => t - q.t < 240000), { t, lat: c.latitude, lon: c.longitude, genau: c.accuracy }]; pruefen();
+    const t = Date.now(); if (!mit.an || t - (mit.spur.at(-1)?.t ?? 0) < 4000) return;
+    const q = { t, lat: c.latitude, lon: c.longitude, genau: c.accuracy }; notieren('ort', q); if (q.genau > GROB) return;
+    mit.spur = [...mit.spur.filter((x) => t - x.t < 240000), q]; pruefen();
   };
   mit.wache = navigator.geolocation.watchPosition(ort, (e) => { if (e.code === e.PERMISSION_DENIED) { mitfahren(false); melde('Der Standort ist für diese Seite aus. Ohne ihn kann ich die Mitfahrt nicht erkennen.'); } }, genau);
   // Wer still steht, bekommt von watchPosition oft nichts mehr, gerade am Bahnsteig. Dann fragen wir selbst nach.
@@ -289,6 +292,7 @@ function mitfahren(an) {
 // shortcut: In der iPhone-App läuft die Seite unter bahnnavi://, dort braucht der Standort eine Brücke aus Swift (Netzseite.swift). Bis dahin fehlt der Schalter.
 if (navigator.geolocation && isSecureContext && location.protocol !== 'bahnnavi:') {
   $('mitzeile').hidden = false; $('mitfahrt').onchange = (e) => mitfahren(e.target.checked);
+  aufnahme({ an: () => mit.an, einschalten: () => mitfahren(true), melde, stand: () => { zugNotieren(); mit.spur.forEach((q) => notieren('ort', q)); planNotieren(mit.trip); andereNotieren(mit.andere); } });
   // Von allein geht es nur weiter, wenn der Standort schon erlaubt ist
   if (lesen('mitfahrt')) navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') mitfahren(true); }, () => {});
 }
