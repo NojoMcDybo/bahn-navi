@@ -34,8 +34,8 @@ struct Fahrt: ActivityAttributes {
 let deutsch = Locale(identifier: "de_DE")
 func datum(_ ms: Double) -> Date { Date(timeIntervalSince1970: ms / 1000) }
 func uhr(_ ms: Double) -> String { datum(ms).formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(deutsch)) }
-/// „12 min“, ab einer Stunde „1 h 57 min“. Portugiesisch, weil nur diese Sprache genau so abkürzt, auf Deutsch hieße es „1 Std., 57 Min.“.
-let dauerform = Date.ComponentsFormatStyle(style: .narrow, locale: Locale(identifier: "pt_BR"), calendar: Calendar(identifier: .gregorian), fields: [.hour, .minute])
+/// „12 min“, ab einer Stunde „1 h 57 min“. Italienisch, weil iOS nur dort und in wenigen anderen Sprachen genau so abkürzt, auf Deutsch hieße es „1 Std., 57 Min.“.
+let dauerform = Date.ComponentsFormatStyle(style: .narrow, locale: Locale(identifier: "it_IT"), calendar: Calendar(identifier: .gregorian), fields: [.hour, .minute])
 /// Die Minuten bis `bis`. iOS zählt sie in Widget und Live-Aktivität selbst herunter, am Ziel bleibt „0 min“ stehen. Gerundet wie in der App.
 /// Der Text macht sich so breit wie möglich, neben anderem braucht er einen festen Rahmen.
 func restText(_ bis: Double) -> Text { Text(TimeDataSource<Range<Date>>.dateRange(endingAt: datum(bis + 30_000)), format: dauerform) }

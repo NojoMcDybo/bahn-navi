@@ -131,7 +131,7 @@ struct LiveInsel: View {
                 }
                 Spacer(minLength: 0)
                 if l.art == .da { Haken().stroke(.white, style: .init(lineWidth: 3, lineCap: .round, lineJoin: .round)).frame(width: 28, height: 28) }
-                if let bis = l.bis { spalte("noch") { restText(bis).multilineTextAlignment(.center) }.frame(width: mitStunde(bis) ? 84 : 62) }
+                if let bis = l.bis { spalte("noch") { restText(bis).multilineTextAlignment(.center) }.frame(width: mitStunde(bis) ? 92 : 64) }
                 if let g = l.gleisTeile { spalte(g.art) { Text(g.nummer) }.frame(width: 44) }
             }.padding(.horizontal, 18)
         }
@@ -168,8 +168,8 @@ struct LiveMinuten: View {
             if let bis = l.bis {
                 let lang = mitStunde(bis)
                 // Ganz klein steht „min“ unter der Zahl
-                if winzig { restText(bis).schrift(12, .semibold).lineLimit(2).multilineTextAlignment(.center).frame(width: lang ? 38 : 28) }
-                else { restText(bis).schrift(lang ? 12 : 15, .semibold).multilineTextAlignment(.trailing).frame(width: lang ? 64 : 50) }
+                if winzig { restText(bis).schrift(12, .semibold).lineLimit(2).multilineTextAlignment(.center).frame(width: lang ? 42 : 28) }
+                else { restText(bis).schrift(lang ? 12 : 15, .semibold).multilineTextAlignment(.trailing).frame(width: lang ? 66 : 54) }
             } else if l.art == .stopp { Text(winzig ? "!" : l.linie).accessibilityLabel(l.titel) } else if winzig { Haken().stroke(.white, style: .init(lineWidth: 3, lineCap: .round, lineJoin: .round)).frame(width: 18, height: 18).accessibilityLabel(l.titel) } else { Text("Da") }
         }.schrift(winzig ? 12 : 15, .semibold).lineLimit(1).foregroundStyle(.white)
     }
