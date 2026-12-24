@@ -708,7 +708,7 @@ if (BILD) {
     else if (d?.seite) { Object.assign(BILD, { seite: true, still: true, flug: null, gemeldet: false, gleis: 0, seit: 0, start: undefined }); stellen(d.seite); document.documentElement.classList.add('bild'); $('jetzt').click(); anfang(); }
     else if (d?.stellen) stellen({ ...BILD, ...d.stellen });
     else if (d?.klapp) { if (d.klapp.zug !== undefined) BILD.leer = !d.klapp.zug; for (const was of ['auf', 'draht']) if (d.klapp[was] !== undefined) BILD.klapp[was] = { von: was === 'auf' ? U.auf.value : BILD.draht, nach: d.klapp[was] ? 1 : 0, t: 0, dauer: zahl(d.klapp.dauer, 0) }; BILD.ruht = false; }
-    else if (d?.ruht !== undefined) BILD.ruht = d.ruht;
+    else if (d?.ruht !== undefined) BILD.ruht = d.ruht && performance.now() + 500; // was gerade ankam, wird noch gezeichnet
   });
   document.querySelector('#info a').ariaLabel = 'Zurück zur Startseite';
   document.querySelector('#info a').onclick = (e) => { e.preventDefault(); parent.postMessage('zu', location.origin); };
@@ -909,7 +909,7 @@ function schritt(jetzt) {
 /** Nur so viele Bilder wie nötig, das schont den Akku. Beim Anfassen und Umbauen darf es flüssiger sein. */
 function takt(jetzt) {
   requestAnimationFrame(takt);
-  if (BILD?.ruht) return;
+  if (BILD?.ruht && jetzt > BILD.ruht) return;
   const flott = BILD?.seite || BILD?.flug || jetzt - angefasst < 400 || kopf.hin || laden || bewegt, ruhig = !tempo && !laden && !kopf.hin && !bewegt;
   const abstand = flott ? 1000 / 60 : ruhig ? 500 : 1000 / W.bilder;
   if (jetzt - letztes >= abstand - 3) schritt(jetzt);
