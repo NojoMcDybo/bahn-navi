@@ -95,7 +95,10 @@ import XCTest
         XCTAssertTrue(Kern.begleitbar(k)); XCTAssertEqual(Kern.meldungen(k).count, 2)
         for (name, t) in zeiten {
             let b = try XCTUnwrap(Kern.begleitung(k, t)), z = b.zustand
-            XCTAssertLessThan(try JSONEncoder().encode(z).count, 4000); XCTAssertEqual(Zugbilder.spitze(b.da.bild, breite: 52, hoehe: 27)?.size, CGSize(width: 156, height: 81), b.da.bild); XCTAssertEqual(b.dann == nil, name.hasPrefix("6"))
+            XCTAssertLessThan(try JSONEncoder().encode(z).count, 4000)
+            // iOS hält beim Verkleinern das Seitenverhältnis, dabei fehlt manchmal ein Pixel
+            let spitze = try XCTUnwrap(Zugbilder.spitze(b.da.bild, breite: 52, hoehe: 27), b.da.bild).size; XCTAssertEqual(spitze.width, 156, accuracy: 1); XCTAssertEqual(spitze.height, 81, accuracy: 1)
+            XCTAssertEqual(b.dann == nil, name.hasPrefix("6"))
             for veraltet in [false, true] {
                 try ablegen(LiveKarte(stand: z, veraltet: veraltet).frame(width: 371).clipShape(.rect(cornerRadius: 24)), "20-\(name)-karte\(veraltet ? "-veraltet" : "")")
                 try ablegen(LiveInsel(stand: z, veraltet: veraltet).frame(width: 349).padding(.top, 37).background(.black), "20-\(name)-insel\(veraltet ? "-veraltet" : "")")

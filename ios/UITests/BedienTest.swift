@@ -154,7 +154,7 @@ import XCTest
         let brett = XCUIApplication(bundleIdentifier: "com.apple.springboard"), frage = brett.alerts.firstMatch
         if frage.waitForExistence(timeout: 8) { ganz("18-frage"); frage.buttons.element(boundBy: frage.buttons.count - 1).tap() }
         XCTAssertTrue(app.buttons["Nicht mehr begleiten"].waitForExistence(timeout: 8)); sleep(1); bild("18-begleitet")
-        XCUIDevice.shared.press(.home); sleep(3); ganz("18-insel")
+        XCUIDevice.shared.press(.home); sleep(12); ganz("18-insel") // beim ersten Mal lädt der Simulator die Insel langsam
         brett.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.2); sleep(2); ganz("18-insel-offen")
         let sperren = NSSelectorFromString("pressLockButton") // nicht öffentlich, nur für das Bild
         XCUIDevice.shared.press(.home); if XCUIDevice.shared.responds(to: sperren) { XCUIDevice.shared.perform(sperren) }; sleep(2); XCUIDevice.shared.press(.home); sleep(3); ganz("18-sperrbildschirm")
