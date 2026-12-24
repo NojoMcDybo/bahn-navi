@@ -39,15 +39,18 @@
       <ul class="treffer" id="zieltreffer"></ul>
     </div>
     <label class="zeile"><span>Nur Nahverkehr<small>Weiterfahrt mit dem Deutschlandticket</small></span><input type="checkbox" id="nurnah"></label>
+    <label class="zeile" id="mitzeile" hidden><span>Mitfahrt erkennen<small>Merkt über deinen Standort, ob du im Zug sitzt. An den Fahrplandienst geht er nur grob gerundet.</small></span><input type="checkbox" id="mitfahrt"></label>
   </section>
 
   <p id="meldung" role="alert" hidden></p>
+  <section id="lage" class="blatt" aria-live="polite" aria-atomic="true" hidden></section>
   <section id="tipp" class="tafel" aria-live="polite" aria-atomic="true" hidden></section>
   <section id="halte" hidden>
     <h2>Deine nächsten Halte</h2>
     <ol id="liste" class="blatt"></ol>
     <p class="klein" id="stand"></p>
   </section>
+  <section id="aufnahme" class="blatt" hidden></section>
 
   <footer class="klein">
     Prototyp. Fahrplan und Echtzeit: <a href="https://transitous.org/sources/">Transitous und Quellen</a>,

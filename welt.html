@@ -21,7 +21,7 @@
   #info h1 { font-size: 17px; line-height: 21px; font-weight: 600; } #info .rund { text-decoration: none; }
   #zeit { font-size: 20px; font-weight: 600; text-align: right; } #zeit small { display: block; font-size: 12px; font-weight: 400; color: #b9b9be; } #lage { font-size: 15px; }
   #steuer, #wahl { position: absolute; z-index: 2; inset: auto 0 calc(var(--unten) + var(--fuss, 0px) + 40px); margin: 0 auto; width: min(420px, calc(100vw - 32px)); padding: 12px; color: var(--text); }
-  #steuer { display: grid; gap: 10px; }
+  #steuer { display: grid; gap: 10px; } #steuer > * { min-width: 0; } /* lange Bahnhofsnamen kürzen statt das Pult zu verbreitern */
   .wahl button { min-height: 44px; border-radius: 16px; white-space: nowrap; } :is(#steuer, #wahl) .wahl [aria-pressed=true] { background: var(--chip); color: var(--chiptext); box-shadow: none; }
   .umbruch { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .umbruch .neben { box-shadow: none; background: #7676801f; font-size: 15px; } .nacht .umbruch .neben { background: #7676803d; }
   /* Streckenleiste: die Fahrt als Linie mit einem Punkt je Halt, der Zug fährt darauf. Der echte Regler liegt unsichtbar darüber. */
