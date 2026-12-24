@@ -1,4 +1,3 @@
-import Network
 import SwiftUI
 import WebKit
 
@@ -6,18 +5,19 @@ import WebKit
 @MainActor @Observable final class Netzseite: NSObject, WKNavigationDelegate, WKUIDelegate {
     let ansicht: WKWebView
     @ObservationIgnored var nachricht: ((Any) -> Void)?
+    /// Was zu tun ist, wenn iOS die Seite beendet hat. Ohne Angabe lädt sie neu.
+    @ObservationIgnored var beendet: (() -> Void)?
     /// Eine Textdatei aus dem Paket (Lizenzen), die über der Seite aufgeht
     struct Text: Identifiable { let id = UUID(); let inhalt: String }
     var text: Text?
 
-    /// `speicher`: Werte, die die Seite beim Start in ihrem Speicher finden soll. `huelle`: Die Seite meldet sich bei der App.
+    /// `speicher`: Werte, die die Seite beim Start in ihrem Speicher finden soll. `huelle`: Die Seite meldet sich bei der App (`nachricht`).
     init(_ seite: String, _ parameter: [String: String] = [:], speicher: [String: String] = [:], stil: String = "", huelle: Bool = false) {
         let k = WKWebViewConfiguration()
         k.setURLSchemeHandler(Paket(), forURLScheme: "bahnnavi")
         k.applicationNameForUserAgent = "BahnNavi/0.1"
         k.allowsInlineMediaPlayback = true
         var skript = speicher.sorted { $0.key < $1.key }.map { "localStorage.setItem(\(Kern.json("bahn-navi:" + $0.key)), \(Kern.json($0.value)));" }.joined()
-        if huelle { skript += "addEventListener('message', (e) => { if (e.source === window && e.data !== 'los') webkit.messageHandlers.huelle.postMessage(e.data); });" }
         if !stil.isEmpty { skript += "addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = \(Kern.json(stil)); document.head.append(s); });" }
         if !skript.isEmpty { k.userContentController.addUserScript(WKUserScript(source: skript, injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
         ansicht = WKWebView(frame: .zero, configuration: k)
@@ -37,18 +37,10 @@ import WebKit
         }
         ansicht.load(URLRequest(url: u.url!))
     }
-    /// Holt vorab, was 3D zuerst braucht (vorrat.js). Es landet im gemeinsamen Zwischenspeicher aller Seiten, die unsichtbare Seite ist danach wieder weg.
-    /// Nicht im Datensparmodus. Geht etwas schief, lädt 3D wie sonst.
-    static func vorwaermen(_ z: Abschnitt) async {
-        guard let trip = z.tripId, !Beispiel.an, await NWPathMonitor().first(where: { _ in true })?.isConstrained == false else { return }
-        let seite = Netzseite("leer.html")
-        while seite.ansicht.isLoading { do { try await Task.sleep(for: .milliseconds(50)) } catch { return } }
-        _ = try? await seite.ansicht.callAsyncJavaScript("await (await import('/vorrat.js')).vorwaermen(trip, ab); return true", arguments: ["trip": trip, "ab": z.ab ?? 0], contentWorld: .page)
-    }
     func js(_ text: String) { ansicht.evaluateJavaScript(text) }
 
     /// Wird der Speicher knapp, beendet iOS ruhende Seiten. Ohne Neuladen bliebe die Karte danach leer.
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { if let beendet { beendet() } else { webView.reload() } }
     /// Fremde Seiten (Quellen, Lizenzen) gehören in Safari, nicht in die App.
     func webView(_ webView: WKWebView, decidePolicyFor a: WKNavigationAction) async -> WKNavigationActionPolicy {
         if let u = a.request.url, u.scheme == "bahnnavi", a.targetFrame == nil { // eigener Link mit target=_blank: Die Seite darunter bleibt stehen
@@ -73,7 +65,7 @@ import WebKit
         func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) { tun(m.body) }
     }
     private final class Paket: NSObject, WKURLSchemeHandler {
-        private let arten = ["html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "png": "image/png", "txt": "text/plain; charset=utf-8"]
+        private let arten = ["html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8", "png": "image/png", "webp": "image/webp", "txt": "text/plain; charset=utf-8"]
         func webView(_ w: WKWebView, start auftrag: any WKURLSchemeTask) {
             guard let u = auftrag.request.url, let d = Netzseite.datei(u), let daten = try? Data(contentsOf: d),
                   let kopf = HTTPURLResponse(url: u, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": arten[d.pathExtension] ?? "application/octet-stream", "Content-Length": "\(daten.count)"])

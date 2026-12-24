@@ -42,6 +42,14 @@ enum Ablage {
     /// Hell und Dunkel folgen der Sonne am Startort, nicht der Geräteeinstellung
     private(set) var nacht = false
     private var zugStand = 0.0
+    /// Solange 3D offen ist, bleiben Zug und Fahrkarte, wie sie sind. Was in der Zeit fertig wird, kommt danach.
+    var offen = false {
+        didSet {
+            guard offen != oldValue else { return }
+            if offen { uhrwerk?.cancel() } else if let k = spaeterZeigen { spaeterZeigen = nil; zeigen(k) } else { umsteigen() }
+        }
+    }
+    @ObservationIgnored private var spaeterZeigen: Karte?
     @ObservationIgnored private var uhrwerk: Task<Void, Never>?
     private var lauf = 0
     private let datei = Beispiel.an ? URL.temporaryDirectory.appending(path: "beispiel.json") : URL.applicationSupportDirectory.appending(path: "sammlung.json")
@@ -51,6 +59,7 @@ enum Ablage {
         sammlung = Ablage.lesen(datei)
         #if DEBUG
         if Beispiel.an { von = Beispiel.hamm; nach = Beispiel.koeln; sammlung = [] }
+        if Beispiel.strecke { von = Beispiel.hamm; von?.id = "51.678,7.808"; nach = Beispiel.koeln; nach?.id = "50.943,6.958"; nurNah = false; sammlung = [] }
         #endif
         lichtPruefen()
     }
@@ -104,10 +113,10 @@ enum Ablage {
     /// Gedruckt wird erst, wenn man auf einer Abfahrt verweilt. Jede Bewegung am Rad fängt von vorn an.
     func verweilen(auf k: Karte?) {
         uhrwerk?.cancel()
-        guard let k, karte != nil, karte?.id != k.id else { return }
+        guard let k, !offen, karte != nil, karte?.id != k.id else { return }
         uhrwerk = Task { do { try await Task.sleep(for: .seconds(0.65)); zeigen(k) } catch {} }
     }
-    func zeigen(_ k: Karte) { uhrwerk?.cancel(); karte = k; meldung = nil; zugSetzen(Kern.zugDerKarte(k), k) }
+    func zeigen(_ k: Karte) { uhrwerk?.cancel(); if offen { spaeterZeigen = k; return }; karte = k; meldung = nil; zugSetzen(Kern.zugDerKarte(k), k) }
     func schliessen() { uhrwerk?.cancel(); karte = nil; lauf += 1; laedt = false }
     func nochmal(_ k: Karte) async { von = k.von; nach = k.nach; zeitart = .jetzt; karte = nil; bereich = .fahren; await suchen() }
 
@@ -125,14 +134,20 @@ enum Ablage {
 
     // MARK: Zug im Bild
     private func zugSetzen(_ z: Abschnitt?, _ k: Karte?) { guard let z else { return }; zug = z; zugKarte = k; zugStand = jetzt }
-    /// Erst die eigene Fahrt der nächsten drei Stunden, sonst ein ICE, der gerade wirklich unterwegs ist.
+    /// Ist man ausgestiegen, zeigt das Kopfbild den nächsten Zug der Route.
+    func umsteigen() {
+        guard !offen, let k = zugKarte, let z = Kern.zugDerKarte(k), z.tripId != zug?.tripId else { return }
+        zugSetzen(z, k)
+    }
+    /// Erst die nächste gespeicherte Fahrt, egal wie weit sie weg ist, sonst ein ICE, der gerade wirklich unterwegs ist.
     func zugWaehlen() async {
+        guard !offen else { return }
         let t = jetzt
         if let karte { return zugSetzen(Kern.zugDerKarte(karte), karte) }
-        if let nah = sammlung.filter({ $0.an > t && $0.ab < t + 3 * 3_600_000 }).min(by: { $0.ab < $1.ab }), let z = Kern.zugDerKarte(nah) { return zugSetzen(z, nah) }
+        if let nah = sammlung.filter({ $0.an > t }).min(by: { $0.ab < $1.ab }), let z = Kern.zugDerKarte(nah) { return zugSetzen(z, nah) }
         if zug != nil, zugKarte == nil, t - zugStand < 300_000 { return }
         let p = ["zoom": "7", "min": "50.2,6.4", "max": "53,11.5", "startTime": datum(t).formatted(.iso8601), "endTime": datum(t + 60000).formatted(.iso8601), "precision": "5"]
-        guard let text = try? await Dienst.hole("v6/map/trips", p), karte == nil else { return }
+        guard let text = try? await Dienst.hole("v6/map/trips", p), karte == nil, !offen else { return }
         let z: Abschnitt? = try? Kern.ruf("laufend", text, Kern.json(t))
         zugSetzen(z, nil)
     }

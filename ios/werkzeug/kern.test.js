@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { packen, ZIEL } from './kern.mjs';
 import { TYPEN } from '../../zugarten.js';
 import { istNacht } from '../../teile.js';
+import { zugart, lackierung, zugZeichnen } from '../../sbahn.js';
 
 const umgebung = vm.createContext({}); vm.runInContext(packen(), umgebung); // leer wie JavaScriptCore: kein fetch, kein document
 const ruf = (name, ...x) => JSON.parse(vm.runInContext('ruf', umgebung)(name, JSON.stringify(x)));
@@ -30,11 +31,19 @@ test('Weg: Fußwege, knapper Umstieg und verpasster Anschluss', () => {
 test('Hell und dunkel: App und Webseite wechseln in derselben Minute', () => {
   for (const ort of [von, { lat: 54.8, lon: 9.4 }, null]) for (let m = 0; m < 1440; m += 5) assert.equal(ruf('istNacht', T + m * 60000, ort), istNacht(T + m * 60000, ort), `${m}`);
 });
-const PUNKTE = { M: 1, L: 1, Q: 2, C: 3, Z: 0 }, BEKANNT = new Set('w s b f g d t l ro r e1 e2 e3 e4 dach hf rad um bg mast draht tafelzahl'.split(' '));
-const passt = (gruppen) => { for (const g of gruppen) for (const f of [...g.teile, ...(g.schnitt ? [{ k: 'w', ...g.schnitt }] : [])]) { assert.ok(BEKANNT.has(f.k), f.k); assert.equal(f.p.length, 2 * [...f.o].reduce((s, b) => s + PUNKTE[b], 0)); assert.ok(f.p.every(Number.isFinite)); assert.equal(f.o[0], 'M'); } };
-test('Zeichnung: alle Ebenen lassen sich auflösen, Windräder drehen sich um ihre Nabe', () => {
-  const l = ruf('landschaft'); assert.deepEqual(l.map((e) => e.tempo), [0.03, 0.08, 0.2, 0.42, 1]); l.forEach((e) => passt(e.gruppen));
-  const raeder = l[1].gruppen.filter((g) => g.achse); assert.equal(raeder.length, 6); assert.ok(raeder.every((g) => g.teile.length === 3 && Math.max(...g.teile.flatMap((t) => t.p.map(Math.abs))) < 32));
+const PUNKTE = { M: 1, L: 1, Q: 2, C: 3, Z: 0 }, BEKANNT = new Set('w s b f g d t l ro r rad um bg'.split(' ')) /* die Farben in Zug.swift */;
+const passt = (gruppen) => { for (const g of gruppen) for (const f of [...g.teile, ...(g.schnitt ? [{ k: 'w', ...g.schnitt }] : [])]) { assert.ok(BEKANNT.has(f.k) || /^#[0-9a-f]{6}$/.test(f.k), f.k); assert.equal(f.p.length, 2 * [...f.o].reduce((s, b) => s + PUNKTE[b], 0)); assert.ok(f.p.every(Number.isFinite)); assert.equal(f.o[0], 'M'); } };
+test('S-Bahnen tragen in der App dieselben Farben wie im Web, Züge mit Stromschiene haben keinen Bügel', () => {
+  for (const [voll, lat, lon, farbe, buegel] of [['S1', 51.45, 7.0, '#3da932', true], ['S7', 52.52, 13.4, '#e2c384', false], ['S1', 53.55, 10, null, false], ['S1', 48.78, 9.18, '#f5c400', true]]) {
+    const teile = ruf('zugBild', { voll, mode: 'SUBURBAN', ort: { lat, lon } }).gruppen.flatMap((g) => g.teile.map((t) => t.k)), web = zugart(voll, 'SUBURBAN', { q: { lat, lon } });
+    if (farbe) assert.ok(teile.includes(farbe), `${voll} ${lat}: ${farbe}`); assert.equal(teile.includes('bg'), buegel, `${voll} ${lat}`);
+    const farben = new Set([...zugZeichnen(web, lackierung(web)).matchAll(/fill:(#\w+)/g)].map((x) => x[1])); assert.ok(farben.size > 2); assert.deepEqual(new Set(teile.filter((k) => k[0] === '#')), farben);
+  }
+});
+test('Heißt der Bahnhof nur „Hauptbahnhof“, bleibt nirgends eine Lücke', () => {
+  assert.equal(ruf('ortsname', 'Hauptbahnhof'), 'Hauptbahnhof'); assert.equal(ruf('ortsname', 'Köln Hbf'), 'Köln');
+  const w = ruf('weg', ruf('verbindungen', { itineraries: [it({ ...fahrt('S1', 0, 20, 'Hauptbahnhof', 'Vaihingen'), headsign: 'Hauptbahnhof' })] }, von, nach, T).karten[0]);
+  assert.deepEqual(w.zeilen.map((x) => x.text), ['Hauptbahnhof', 'S1', 'Vaihingen']);
 });
 test('Zeichnung: jeder Zugtyp bleibt in seiner Länge und zwischen Schiene und Bügel', () => {
   const namen = [['ICE 1', 'HIGHSPEED_RAIL', '11'], ['IC 2442', 'LONG_DISTANCE', '35'], ['RE1', 'REGIONAL_RAIL'], ['RB89', 'REGIONAL_RAIL'], ['S1', 'SUBURBAN'], ['U47', 'SUBWAY'], ['TGV 1', 'HIGHSPEED_RAIL'], ['RJ 1', 'LONG_DISTANCE'], ['NJ 1', 'NIGHT_RAIL'], ['FLX 1', 'LONG_DISTANCE'], ['4', 'TRAM']];

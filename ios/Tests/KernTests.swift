@@ -10,9 +10,10 @@ import XCTest
         return v.karten
     }
     func testZeichnung() {
-        XCTAssertEqual(Zeichnung.landschaft.count, 5)
-        XCTAssertTrue(Zeichnung.landschaft.allSatisfy { !$0.bunde.isEmpty })
         XCTAssertGreaterThan(Zeichnung.zug(nil)?.laenge ?? 0, 100)
+        func farben(_ s: String, _ lat: Double, _ lon: Double) -> [Color] { Zeichnung.zug(Abschnitt(voll: s, mode: "SUBURBAN", ort: Punkt(lat: lat, lon: lon)))?.bunde.flatMap(\.formen).compactMap(\.farbe) ?? [] }
+        XCTAssertTrue(farben("S1", 51.45, 7).contains(Color(0x3DA932)), "Rhein-Ruhr grün"); XCTAssertTrue(farben("S7", 52.52, 13.4).contains(Color(0xE2C384)), "Berlin ocker")
+        XCTAssertNil(Zeichnung.farbe("w"))
     }
     func testKarteUndWeg() async throws {
         let k = try await karten()
@@ -20,7 +21,7 @@ import XCTest
         let w = Kern.weg(k[1])
         XCTAssertEqual(w.zeilen.count, 7); XCTAssertEqual(w.zeilen[3].text, "3 min umsteigen, knapp"); XCTAssertEqual(w.zeilen[3].knapp, true)
         XCTAssertEqual(Kern.zugDerKarte(k[0])?.tripId, "IC 2442")
-        XCTAssertEqual(Kern.ortsname("Köln Hbf"), "Köln")
+        XCTAssertEqual(Kern.ortsname("Köln Hbf"), "Köln"); XCTAssertEqual(Kern.ortsname("Hauptbahnhof"), "Hauptbahnhof")
     }
     func testLichtFolgtDerSonne() throws {
         let mittag = try Date("2026-12-23T12:00:00Z", strategy: .iso8601).timeIntervalSince1970 * 1000, stunde = 3_600_000.0
@@ -50,6 +51,17 @@ import XCTest
         await lager.suchen(); await lager.spaeter()
         XCTAssertEqual(lager.karten.count, 8); XCTAssertNil(lager.weiter)
     }
+    /// Solange 3D offen ist, wird nichts gedruckt. Was in der Zeit fertig wird, kommt danach.
+    func testBeiOffenem3DBleibtDieKarteStehen() async throws {
+        let lager = Lager(); await lager.suchen()
+        let k = lager.karten, erste = try XCTUnwrap(lager.karte).id
+        lager.verweilen(auf: k[1]); lager.offen = true; try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(lager.karte?.id, erste, "am Rad gedreht und gleich getippt")
+        lager.verweilen(auf: k[2]); lager.zeigen(k[3]); try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(lager.karte?.id, erste); XCTAssertEqual(lager.zugKarte?.id, erste)
+        lager.offen = false
+        XCTAssertEqual(lager.karte?.id, k[3].id); XCTAssertEqual(lager.zugKarte?.id, k[3].id)
+    }
     func testSammlungBleibtUndUeberschreibtNichtsUnlesbares() async throws {
         let ordner = URL.temporaryDirectory.appending(path: UUID().uuidString), datei = ordner.appending(path: "sammlung.json")
         let k = try await karten()[0]
@@ -78,21 +90,13 @@ import XCTest
         let da = try await js(w, "return performance.getEntriesByType('resource').map((x) => x.name).filter((x) => /jsdelivr|unpkg/.test(x)).length + (await import('./bib/three.core.js')).REVISION") as? String
         XCTAssertEqual(da, "0188")
     }
-    /// Vorwärmen hilft nur, wenn eine zweite Seite dieselben Kacheln aus dem Zwischenspeicher bekommt. Die Zeiten liegen bei den Bildern, das Netz im Bau schwankt.
-    func testKachelnLiegenFuerDieNaechsteSeiteBereit() async throws {
-        var zeiten: [Double] = []
-        for _ in 0..<2 {
-            let seite = Netzseite("leer.html"), w = seite.ansicht
-            try await warte("Seite") { try await js(w, "return location.pathname") as? String == "/leer.html" }
-            let r = try await js(w, "const v = await import('/vorrat.js'), t = performance.now(); try { const k = await Promise.all(v.kachelnUm([{ lat: 51.67, lon: 7.8 }]).map((x) => v.kachelHolen(x))); return [performance.now() - t, k.length]; } catch (e) { return null; }") as? [Double]
-            guard let r else { throw XCTSkip("Kein Netz") }
-            XCTAssertGreaterThan(r[1], 0); zeiten.append(r[0])
-        }
-        let a = XCTAttachment(string: "erste Seite \(zeiten[0]) ms, zweite Seite \(zeiten[1]) ms"); a.name = "12-vorrat"; a.lifetime = .keepAlways; add(a)
-    }
     /// Beim Reiterwechsel bleibt die Karte offen und ruht
     func testKarteBleibtOffenUndRuht() async throws {
-        func netz(_ v: UIView) -> WKWebView? { v as? WKWebView ?? v.subviews.lazy.compactMap(netz).first }
+        // Auf „Fahren“ liegt eine eigene Webansicht für das Kopfbild
+        func netz(_ v: UIView) -> WKWebView? {
+            if let w = v as? WKWebView, w.url?.path() == "/karte.html" { return w }
+            return v.subviews.lazy.compactMap(netz).first
+        }
         let lager = Lager(), szene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene), fenster = UIWindow(windowScene: szene)
         fenster.rootViewController = UIHostingController(rootView: Schale().environment(lager)); fenster.makeKeyAndVisible()
         defer { fenster.isHidden = true }
@@ -106,8 +110,31 @@ import XCTest
         try await warte("wieder da") { try await js(w, "return !document.hidden && window.marke === 7") as? Bool == true }
         XCTAssertTrue(netz(fenster) === w)
     }
+    /// Hüllseite, Rahmen und App reden miteinander: Eine Fahrt, die es nicht gibt, öffnet trotzdem, sagt was los ist, und der Rückweg führt zur Zeichnung.
+    func testSzeneOeffnetUndKommtZurueck() async throws {
+        let szene = Szene()
+        szene.mass = Szene.Mass(w: 393, h: 852, e: 1.25, ruhe: 293, oben: 59, unten: 34, nacht: false)
+        szene.zeigen(Abschnitt(name: "ICE 1", tripId: "gibt-es-nicht"), nil, sparen: true, erster: true); szene.angekommen()
+        let seite = try XCTUnwrap(szene.seite), rahmen = "return document.querySelectorAll('iframe').length"
+        let fenster = UIWindow(windowScene: try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        fenster.rootViewController = UIHostingController(rootView: NetzAnsicht(seite: seite)); fenster.makeKeyAndVisible()
+        defer { fenster.isHidden = true }
+        try await warte("Hüllseite") { try await js(seite.ansicht, "return !!window.huelle") as? Bool == true }
+        let vorher = try await js(seite.ansicht, rahmen) as? Int
+        XCTAssertEqual(vorher, 0, "im Datensparmodus lädt noch nichts")
+        szene.oeffnen(); XCTAssertTrue(szene.offen)
+        try await warte("offen") { szene.stufe == .frei }
+        let offen = try await js(seite.ansicht, rahmen) as? Int
+        XCTAssertEqual(offen, 1); XCTAssertFalse(szene.zugDa)
+        szene.zurueck()
+        try await warte("zurück") { szene.stufe == .zu && !szene.offen }
+        XCTAssertTrue(szene.zugDa)
+        szene.weg(); XCTAssertNil(szene.seite)
+        szene.wieder(); XCTAssertNotNil(szene.seite)
+        szene.weg()
+    }
     /// Die 3D-Karte und die Live-Hilfe müssen im Paket liegen
     func testWebseitenSindDabei() {
-        for n in ["karte.html", "karte.js", "routen.js", "routennetz.js", "teile.js", "welt.html", "welt.js", "index.html", "app.js", "stil.css", "kern.js", "vorrat.js", "leer.html"] { XCTAssertNotNil(Bundle.main.url(forResource: n, withExtension: nil, subdirectory: "web"), n) }
+        for n in ["karte.html", "karte.js", "routen.js", "routennetz.js", "teile.js", "welt.html", "welt.js", "index.html", "app.js", "stil.css", "kern.js", "vorrat.js", "route.js", "sbahn.js", "bahnrand.js", "huelle.html", "huelle.js", "bilder/welt-karte.webp"] { XCTAssertNotNil(Bundle.main.url(forResource: n, withExtension: nil, subdirectory: "web"), n) }
     }
 }

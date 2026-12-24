@@ -43,6 +43,8 @@ enum Beispiel {
     static let an = ProcessInfo.processInfo.arguments.contains("-beispiel")
     /// Startwert „-licht tag“ oder „-licht nacht“ für Bilder, wie ?licht= im Web
     static let licht = UserDefaults.standard.string(forKey: "licht")
+    /// Startwert „-strecke“: echte Suche von Hamm nach Köln, für den Test des Zugwechsels
+    static let strecke = ProcessInfo.processInfo.arguments.contains("-strecke")
     #else
     static let an = false
     static let licht: String? = nil

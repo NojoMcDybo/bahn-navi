@@ -7,10 +7,10 @@ import XCTest
     private func tippe(_ name: String, _ warten: Double = 6) { let k = app.buttons[name].firstMatch; XCTAssertTrue(k.waitForExistence(timeout: warten), name); k.tap() }
 
     /// Das Gerät steht auf dem Gegenteil: Hell und Dunkel folgen der Sonne, nicht der Einstellung.
-    private func starten(_ licht: String, beispiel: Bool = true) {
+    private func starten(_ licht: String, beispiel: Bool = true, _ mehr: String...) {
         continueAfterFailure = false
         XCUIDevice.shared.appearance = licht == "tag" ? .dark : .light
-        app.launchArguments = ["-licht", licht] + (beispiel ? ["-beispiel"] : [])
+        app.launchArguments = ["-licht", licht] + (beispiel ? ["-beispiel"] : []) + mehr
         app.launch()
     }
     private var rad: XCUIElement { app.descendants(matching: .any)["Abfahrten"].firstMatch }
@@ -72,12 +72,45 @@ import XCTest
         XCTAssertTrue(app.webViews.descendants(matching: .any)["Zurück zur Startseite"].firstMatch.waitForExistence(timeout: 40))
         sleep(30); bild("11-3d") // der Simulator lädt 3D langsam
         func knopf(_ name: String) -> XCUIElement { app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch }
-        for (name, danach) in [("Ansicht", "Tag"), ("Tag", "Fertig"), ("Fertig", "Ansicht")] {
+        for (name, danach) in [("Ansicht", "Tag"), ("Tag", "Fertig")] {
             knopf(name).tap() // zeichnet der Simulator sehr langsam, geht ein Tipp verloren, dann genau einmal nachfassen
             if !knopf(danach).waitForExistence(timeout: 15) { knopf(name).tap() }
             XCTAssertTrue(knopf(danach).waitForExistence(timeout: 15), "\(name) öffnet \(danach)")
         }
+        knopf("Fertig").tap() // das Menü liegt über der Leiste und geht wieder zu
+        if !knopf("Tag").waitForNonExistence(timeout: 15) { knopf("Fertig").tap() }
+        XCTAssertTrue(knopf("Tag").waitForNonExistence(timeout: 15), "Fertig schließt das Menü")
         sleep(12); bild("11b-3d-tag"); sleep(30); bild("11c-3d-spaeter")
+    }
+
+    private var kopfbild: XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS '3D'")).firstMatch }
+    private func zurueck() {
+        let k = app.webViews.descendants(matching: .any)["Zurück zur Startseite"].firstMatch
+        XCTAssertTrue(k.waitForExistence(timeout: 60), "3D ist offen"); k.tap()
+        XCTAssertTrue(app.buttons["Sammeln"].waitForExistence(timeout: 20)); sleep(4)
+    }
+    /// Am Rad gedreht und sofort den Zug angetippt: 3D geht auf, die gedrehte Abfahrt wird erst nach dem Rückweg gedruckt.
+    func testGedrehtUndGleichGetippt() {
+        starten("tag"); tippe("Fahrplan drucken", 10)
+        XCTAssertTrue(app.buttons["Sammeln"].waitForExistence(timeout: 8)); sleep(3)
+        let vorher = zeit
+        punkt(45, 50).tap(); kopfbild.tap(); sleep(2); bild("13-getippt")
+        zurueck(); bild("13b-danach")
+        XCTAssertNotEqual(zeit, vorher); XCTAssertTrue(app.staticTexts["RE7, RE4"].waitForExistence(timeout: 6))
+    }
+    /// Zugwechsel mit echten Orten. Dass der Horizont nie leer ist, prüft huelle.test.js, hier zeigen es die Bilder der Reihe nach.
+    func testZugwechsel() throws {
+        starten("tag", beispiel: false, "-strecke"); tippe("Fahrplan drucken", 10)
+        guard app.buttons["Sammeln"].waitForExistence(timeout: 40) else { bild("14-keine-fahrt"); throw XCTSkip("Keine Antwort vom Fahrplandienst") }
+        sleep(45); bild("14-ort") // der Simulator lädt 3D langsam
+        let vorher = zeit
+        punkt(45, 50).tap()
+        for i in 0..<12 { bild("14-wechsel-\(i < 10 ? "0" : "")\(i)"); usleep(250_000) }
+        XCTAssertNotEqual(zeit, vorher); XCTAssertTrue(app.buttons["Sammeln"].isHittable)
+        sleep(30); bild("14b-neuer-ort")
+        kopfbild.tap(); usleep(700_000); bild("14c-schwenk"); sleep(4); bild("14d-3d")
+        zurueck(); bild("14e-zurueck")
+        XCTAssertTrue(kopfbild.isHittable)
     }
 
     /// Die eingebetteten Seiten liegen im Paket und laufen. Ob Fahrdaten kommen, hängt am Netz und zeigt sich nur im Bild.

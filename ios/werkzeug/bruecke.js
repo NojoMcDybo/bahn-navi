@@ -1,11 +1,12 @@
 // Was die iPhone-App vom gemeinsamen Rechenkern braucht. Läuft in JavaScriptCore, also ohne Browser und ohne Netz.
-import { minuten, ortsname, kurz, UMSTIEG_MIN, zugName, sonnenhoehe } from '../../kern.js';
+import { minuten, ortsname as ohneBahnhof, kurz, UMSTIEG_MIN, zugName, sonnenhoehe } from '../../kern.js';
 import { karteAus, stapel, sammeln, summe, zustand, zugDerKarte } from '../../fahrkarte.js';
-import { zugart, lackierung } from '../../zugarten.js';
-import { EBENEN, zugZeichnen } from '../../zeichnung.js';
+import { zugart, lackierung, zugZeichnen } from '../../sbahn.js';
 
-export { ortsname, stapel, sammeln, summe, zustand, zugDerKarte, minuten };
+export { stapel, sammeln, summe, zustand, zugDerKarte, minuten };
 
+/** Stuttgart heißt in den Daten nur „Hauptbahnhof“, dann bleibt der Name stehen. */
+export const ortsname = (n) => ohneBahnhof(n) || n;
 /** Hell oder dunkel, dieselbe Regel wie istNacht in teile.js. Die Datei selbst braucht einen Browser, kern.test.js vergleicht beide. */
 export const istNacht = (t, ort) => sonnenhoehe(t, ort ?? { lat: 51.2, lon: 10.4 }) < -0.83;
 
@@ -40,7 +41,7 @@ export function weg(k) {
     if (a.art === 'fuss') { fuss += a.min; continue; }
     if (vor) { const um = minuten(a.ab, vor.an); wechsel(um < 0 ? 'Anschluss verpasst' : `${um} min umsteigen${um < UMSTIEG_MIN ? ', knapp' : ''}`, um < UMSTIEG_MIN); } else if (fuss) wechsel(`${fuss} min zu Fuß zum Start`);
     aus.push({ art: 'halt', zeit: a.ab, spaet: a.spaetAb, text: ortsname(a.von), gleis: a.gleisAb });
-    aus.push({ art: 'zug', text: `${a.name} nach ${a.richtung}${a.halte ? `, ${a.halte} ${a.halte === 1 ? 'Halt' : 'Halte'} dazwischen` : ''}` });
+    aus.push({ art: 'zug', text: `${a.name}${a.richtung ? ` nach ${a.richtung}` : ''}${a.halte ? `, ${a.halte} ${a.halte === 1 ? 'Halt' : 'Halte'} dazwischen` : ''}` });
     aus.push({ art: 'halt', zeit: a.an, spaet: a.spaetAn, text: ortsname(a.nach), gleis: a.gleisAn });
     vor = a; fuss = 0;
   }
@@ -76,32 +77,30 @@ function kasten(x, y, b, h, r) {
   const q = Math.min(r, b / 2, h / 2);
   return { o: 'MLQLQLQLQZ', p: [x + q, y, x + b - q, y, x + b, y, x + b, y + q, x + b, y + h - q, x + b, y + h, x + b - q, y + h, x + q, y + h, x, y + h, x, y + h - q, x, y + q, x, y, x + q, y] };
 }
-/** SVG -> Gruppen [{ schnitt, achse, teile: [{ k, o, p, t }] }]. `achse`: Mittelpunkt eines Windrads, dessen Teile sich darum drehen. */
+/** SVG -> Gruppen [{ schnitt, teile: [{ k, o, p }] }]. `k` ist die Klasse aus grund.css oder eine feste Farbe wie „#3da932“. */
 export function flach(svg) {
-  const gruppen = [], stapel = [{ m: [1, 0, 0, 1, 0, 0], schnitt: null, achse: null }], schnitte = {}; let inSchnitt = null;
+  const gruppen = [], stapel = [{ m: [1, 0, 0, 1, 0, 0], schnitt: null }], schnitte = {}; let inSchnitt = null;
   const mal = ([a, b, c, d, e, f], [g, h, i, j, k, l]) => [a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f];
-  const wandel = (s) => { if (!s) return [1, 0, 0, 1, 0, 0]; const [, art, w] = s.match(/^(\w+)\(([^)]*)\)$/), n = w.split(/[ ,]+/).map(Number); if (art === 'translate') return [1, 0, 0, 1, n[0], n[1] ?? 0]; if (art !== 'rotate') throw new Error(`Wandlung ${art}`); const r = (n[0] * Math.PI) / 180; return [Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0]; };
+  const wandel = (s) => { if (!s) return [1, 0, 0, 1, 0, 0]; const [, art, w] = s.match(/^(\w+)\(([^)]*)\)$/), n = w.split(/[ ,]+/).map(Number); if (art !== 'translate') throw new Error(`Wandlung ${art}`); return [1, 0, 0, 1, n[0], n[1] ?? 0]; };
   const punkte = ({ o, p }, [a, b, c, d, e, f]) => { const q = []; for (let i = 0; i < p.length; i += 2) q.push(Math.round((a * p[i] + c * p[i + 1] + e) * 100) / 100, Math.round((b * p[i] + d * p[i + 1] + f) * 100) / 100); return { o, p: q }; };
-  for (const [, zu, name, attr, leer, text] of svg.matchAll(/<(\/?)([\w]+)((?:\s+[\w-]+="[^"]*")*)\s*(\/?)>([^<]*)/g)) {
+  for (const [, zu, name, attr, leer] of svg.matchAll(/<(\/?)([\w]+)((?:\s+[\w-]+="[^"]*")*)\s*(\/?)>/g)) {
     if (name === 'svg') continue;
     if (name === 'clipPath') { inSchnitt = zu ? null : attr.match(/id="([^"]+)"/)[1]; continue; }
     if (zu) { if (name === 'g') stapel.pop(); continue; }
     const a = Object.fromEntries([...attr.matchAll(/([\w-]+)="([^"]*)"/g)].map((x) => [x[1], x[2]])), z = (k) => Number(a[k] ?? 0), oben = stapel.at(-1), m = mal(oben.m, wandel(a.transform));
-    if (name === 'g') { const dreht = a.class === 'rotor', s = a['clip-path']?.match(/#([^)]+)/)[1]; stapel.push({ m: dreht ? [1, 0, 0, 1, 0, 0] : m, schnitt: s ? schnitte[s] : oben.schnitt, achse: dreht ? [m[4], m[5]] : oben.achse }); if (leer) stapel.pop(); continue; }
-    const f = name === 'path' ? pfad(a.d) : name === 'rect' ? kasten(z('x'), z('y'), z('width'), z('height'), z('rx')) : name === 'circle' ? ellipse(z('cx'), z('cy'), z('r'), z('r')) : name === 'ellipse' ? ellipse(z('cx'), z('cy'), z('rx'), z('ry'))
-      : name === 'polygon' ? { o: '', p: a.points.split(/[ ,]+/).map(Number) } : name === 'text' ? { o: 'M', p: [z('x'), z('y')] } : null;
+    if (name === 'g') { const s = a['clip-path']?.match(/#([^)]+)/)[1]; stapel.push({ m, schnitt: s ? schnitte[s] : oben.schnitt }); if (leer) stapel.pop(); continue; }
+    const f = name === 'path' ? pfad(a.d) : name === 'rect' ? kasten(z('x'), z('y'), z('width'), z('height'), z('rx')) : name === 'circle' ? ellipse(z('cx'), z('cy'), z('r'), z('r'))
+      : name === 'polygon' ? { o: '', p: a.points.split(/[ ,]+/).map(Number) } : null;
     if (!f) throw new Error(`Form ${name}`);
     if (name === 'polygon') f.o = `M${'L'.repeat(f.p.length / 2 - 1)}Z`;
     const g = punkte(f, m);
     if (inSchnitt) { schnitte[inSchnitt] = g; continue; }
-    const letzte = gruppen.at(-1), ziel = letzte && letzte.schnitt === oben.schnitt && letzte.achse === oben.achse ? letzte : (gruppen.push({ schnitt: oben.schnitt, achse: oben.achse, teile: [] }), gruppen.at(-1));
-    ziel.teile.push({ k: a.class, ...g, ...(name === 'text' && { t: text }) });
+    const letzte = gruppen.at(-1), ziel = letzte && letzte.schnitt === oben.schnitt ? letzte : (gruppen.push({ schnitt: oben.schnitt, teile: [] }), gruppen.at(-1));
+    ziel.teile.push({ k: a.class ?? a.style.match(/fill:(#[0-9a-f]{6})/)[1], ...g });
   }
   return gruppen;
 }
-/** Hügel bis Gleis. Die Büsche ganz vorn (`vorn`) fehlen, weil dort in der App die Anzeige steht. */
-export const landschaft = () => EBENEN.filter((e) => e.tempo <= 1).map((e) => ({ tempo: e.tempo, tiefe: e.tiefe, gruppen: flach(e.bild()) }));
 export function zugBild(z) {
-  const art = zugart(z?.voll ?? 'ICE', z?.mode ?? 'HIGHSPEED_RAIL', { linie: z?.linie, q: z?.ort });
+  const art = zugart(z?.voll ?? 'ICE', z?.mode ?? 'HIGHSPEED_RAIL', { linie: z?.linie, q: z?.ort, betreiber: z?.betreiber });
   return { laenge: art.laenge, gruppen: flach(zugZeichnen(art, lackierung(art, z?.betreiber))) };
 }
