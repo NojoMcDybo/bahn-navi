@@ -143,7 +143,7 @@ import XCTest
             let klein = HomeWidget(e: Eintrag(date: .now, inhalt: .karte(lang)), art: art, s: Aussehen())
             try ablegen(klein.frame(width: 148, height: 148).background(klein.grund), "30-\(art)-lang-se")
         }
-        alle.append(("druck-leer", .druck, Eintrag(date: .now, inhalt: .leer(.sammlung))))
+        alle += [Widgetart.karte, .druck].map { ("\($0)-leer", $0, Eintrag(date: .now, inhalt: .leer(.sammlung))) }
         let weg = [Stueck(linie: "RB89", min: 27), Stueck(linie: "", min: 7), Stueck(linie: "RE6", min: 46), Stueck(linie: "", min: 11), Stueck(linie: "S9", min: 16)]
         let letzte = Eintrag(date: .now, inhalt: .weg(WegInhalt(los: true, zaehlen: true, bis: t + 720_000, an: t + 7_140_000, ab: t + 720_000, wann: "um 23:10", linie: "RB89", richtung: "Paderborn", hier: "Münster", gleis: "3", steig: "Gleis", bild: "flirt3-1-privat", ziel: "in Bottrop", umstieg: "Umstieg Hamm und Essen", stelle: nil, spaet: 0, letzte: true, weg: weg)))
         let zeilen = [("S9", "Hagen", "1", false), ("RE44", "Moers", "2", false), ("RE14", "Borken", "", false), ("S9", "Recklinghausen", "3", true)].enumerated().map { Abfahrt(id: "\($0)", ab: t + Double($0) * 300_000, linie: $1.0, richtung: $1.1, gleis: $1.2, spaet: 0, dein: $1.3) }

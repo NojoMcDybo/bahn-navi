@@ -19,7 +19,7 @@ struct WegKachel: Widget {
     var body: some WidgetConfiguration { kachel(.weg, "Dein Weg", "Wann du da bist, mit allen Umstiegen.") }
 }
 struct KartenKachel: Widget {
-    var body: some WidgetConfiguration { kachel(.karte, "Letzte Fahrkarte", "Die Karte, die du zuletzt gesammelt hast, randvoll auf weißem Papier.", [.systemSmall]) }
+    var body: some WidgetConfiguration { kachel(.karte, "Letzte Fahrkarte", "Die Karte, die du zuletzt gesammelt hast, groß auf Schwarz.", [.systemSmall]) }
 }
 struct DruckKachel: Widget {
     var body: some WidgetConfiguration { kachel(.druck, "Frisch gedruckt", "Deine letzte Karte, wie sie gerade aus dem roten Schlitz kommt.", [.systemSmall]) }

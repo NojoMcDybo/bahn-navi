@@ -155,18 +155,20 @@ private struct WegStrich: View {
 private struct Strichel: Shape { func path(in r: CGRect) -> Path { Path { p in p.move(to: .init(x: 0, y: r.midY)); p.addLine(to: .init(x: r.maxX, y: r.midY)) } } }
 
 // MARK: Fahrkarte
-/// Was auf der kleinen Karte steht, ohne Papier darunter. Schwarz und Rot auf Weiß, auch im Dunkeln.
+/// Was auf der kleinen Karte steht, ohne Grund darunter. `dunkel` heißt helle Schrift für schwarzen Grund, mit Hell und Dunkel am iPhone hat das nichts zu tun.
 struct KleineKarte: View {
     let k: KarteInhalt
     var farbig = true
+    var dunkel = false
     /// Weniger Platz, für die Karte im Schlitz
     var eng = false
     /// Vom Falz bis zum unteren Rand der Angaben, damit die Abrisslöcher genau auf dem Falz sitzen
     static let abriss: CGFloat = 20
     var body: some View {
-        let s = Aussehen(farbig: farbig)
+        let s = Aussehen(dunkel: dunkel, farbig: farbig)
+        let leise = dunkel && farbig ? Color(0xC0C0C6) : s.leise, linien = dunkel && farbig ? Color(0xFF6961) : s.rotText, umstieg = dunkel ? Color(0xFF4A55) : rot
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) { Text(k.linien).font(.system(size: 13, weight: .bold)).foregroundStyle(s.rotText); Spacer(minLength: 0); Text(k.datum).foregroundStyle(s.leise).layoutPriority(1) }
+            HStack(alignment: .firstTextBaseline, spacing: 6) { Text(k.linien).font(.system(size: 13, weight: .bold)).foregroundStyle(linien); Spacer(minLength: 0); Text(k.datum).foregroundStyle(leise).layoutPriority(1) }
             Spacer(minLength: 1)
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: eng ? 7 : 9, verticalSpacing: eng ? 1 : 2) {
                 GridRow { Text(k.ab).fixedSize(); Text(k.von).frame(maxWidth: .infinity, alignment: .leading) }
@@ -174,10 +176,10 @@ struct KleineKarte: View {
             }.font(.system(size: eng ? 15 : 17, weight: .bold)).monospacedDigit()
             Spacer(minLength: 2)
             // Umstiege sind rot und dick, so bleiben sie auch ohne Farbe zu erkennen
-            Canvas { c, g in for x in k.striche { let b = g.width * (x.um ? 0.02 : 0.008); c.fill(Path(CGRect(x: x.x * (g.width - b), y: 0, width: b, height: g.height)), with: .color(x.um && farbig ? rot : s.tinte)) } }.frame(height: eng ? 18 : 24)
+            Canvas { c, g in for x in k.striche { let b = g.width * (x.um ? 0.02 : 0.008); c.fill(Path(CGRect(x: x.x * (g.width - b), y: 0, width: b, height: g.height)), with: .color(x.um && farbig ? umstieg : s.tinte)) } }.frame(height: eng ? 18 : 24)
             Spacer(minLength: 3)
-            Strichel().stroke(farbig ? Color(0xB8B8BE) : .secondary, style: .init(lineWidth: 1.5, dash: [4, 3])).frame(height: 1.5).padding(.horizontal, -4)
-            HStack { Text(k.dauer); Spacer(minLength: 4); Text(k.gleis) }.foregroundStyle(s.leise).frame(height: Self.abriss, alignment: .bottom)
+            Strichel().stroke(farbig ? Color(dunkel ? 0x6B6B72 : 0xB8B8BE) : .secondary, style: .init(lineWidth: 1.5, dash: [4, 3])).frame(height: 1.5).padding(.horizontal, -4)
+            HStack { Text(k.dauer); Spacer(minLength: 4); Text(k.gleis) }.foregroundStyle(leise).frame(height: Self.abriss, alignment: .bottom)
         }.font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.55).foregroundStyle(s.tinte).dynamicTypeSize(.large)
         .accessibilityElement(children: .ignore).accessibilityLabel(k.satz)
     }
@@ -298,17 +300,13 @@ struct HomeWidget: View {
         case .weg(let w): WegWidget(w: w, stand: e.stand, s: s)
         case .tafel(let t): TafelWidget(t: t, stand: e.stand, s: s)
         case .karte(let k) where art == .druck: DruckWidget(k: k, farbig: s.farbig)
-        case .karte(let k): KleineKarte(k: k, farbig: s.farbig).padding(.horizontal, 15).padding(.top, 14).padding(.bottom, 13)
-        case .leer(let l): LeerWidget(l: l, stand: e.stand, s: Aussehen(dunkel: s.dunkel || art == .druck, farbig: s.farbig, mittel: s.mittel))
+        case .karte(let k): KleineKarte(k: k, farbig: s.farbig, dunkel: true).padding(.horizontal, 15).padding(.top, 14).padding(.bottom, 13)
+        case .leer(let l): LeerWidget(l: l, stand: e.stand, s: Aussehen(dunkel: s.dunkel || art.istKarte, farbig: s.farbig, mittel: s.mittel))
         }
     }
     /// Getönt nimmt iOS den Hintergrund weg
     var grund: Color {
-        if art == .druck { return Color(0x0B0B0C) }
-        switch e.inhalt {
-        case .tafel: return Color(0x0B0B0C)
-        case .karte: return .white // Papier bleibt weiß
-        default: return s.grund
-        }
+        if case .tafel = e.inhalt { return Color(0x0B0B0C) }
+        return art.istKarte ? Color(0x0B0B0C) : s.grund // in Hell und Dunkel gleich
     }
 }
