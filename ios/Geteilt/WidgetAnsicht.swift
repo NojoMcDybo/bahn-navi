@@ -159,24 +159,51 @@ private struct Strichel: Shape { func path(in r: CGRect) -> Path { Path { p in p
 struct KleineKarte: View {
     let k: KarteInhalt
     var farbig = true
+    /// Weniger Platz, für die Karte im Schlitz
+    var eng = false
+    /// Vom Falz bis zum unteren Rand der Angaben, damit die Abrisslöcher genau auf dem Falz sitzen
+    static let abriss: CGFloat = 20
     var body: some View {
         let s = Aussehen(farbig: farbig)
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 6) { Text(k.linien).font(.system(size: 13, weight: .bold)).foregroundStyle(s.rotText); Spacer(minLength: 0); Text(k.datum).foregroundStyle(s.leise).layoutPriority(1) }
-            Spacer(minLength: 2)
-            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 9, verticalSpacing: 2) {
+            Spacer(minLength: 1)
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: eng ? 7 : 9, verticalSpacing: eng ? 1 : 2) {
                 GridRow { Text(k.ab).fixedSize(); Text(k.von).frame(maxWidth: .infinity, alignment: .leading) }
                 GridRow { Text(k.an).fixedSize(); Text(k.nach).frame(maxWidth: .infinity, alignment: .leading) }
-            }.font(.system(size: 17, weight: .bold)).monospacedDigit()
-            Spacer(minLength: 4)
+            }.font(.system(size: eng ? 15 : 17, weight: .bold)).monospacedDigit()
+            Spacer(minLength: 2)
             // Umstiege sind rot und dick, so bleiben sie auch ohne Farbe zu erkennen
-            Canvas { c, g in for x in k.striche { let b = g.width * (x.um ? 0.02 : 0.008); c.fill(Path(CGRect(x: x.x * (g.width - b), y: 0, width: b, height: g.height)), with: .color(x.um && farbig ? rot : s.tinte)) } }.frame(height: 24)
-            Spacer(minLength: 6)
+            Canvas { c, g in for x in k.striche { let b = g.width * (x.um ? 0.02 : 0.008); c.fill(Path(CGRect(x: x.x * (g.width - b), y: 0, width: b, height: g.height)), with: .color(x.um && farbig ? rot : s.tinte)) } }.frame(height: eng ? 18 : 24)
+            Spacer(minLength: 3)
             Strichel().stroke(farbig ? Color(0xB8B8BE) : .secondary, style: .init(lineWidth: 1.5, dash: [4, 3])).frame(height: 1.5).padding(.horizontal, -4)
-            Spacer(minLength: 5)
-            HStack { Text(k.dauer); Spacer(minLength: 4); Text(k.gleis) }.foregroundStyle(s.leise)
+            HStack { Text(k.dauer); Spacer(minLength: 4); Text(k.gleis) }.foregroundStyle(s.leise).frame(height: Self.abriss, alignment: .bottom)
         }.font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.55).foregroundStyle(s.tinte).dynamicTypeSize(.large)
         .accessibilityElement(children: .ignore).accessibilityLabel(k.satz)
+    }
+}
+
+/// „Frisch gedruckt“: Die Karte hängt aus dem roten Schlitz, durch die Abrisslöcher sieht man den Hintergrund.
+struct DruckWidget: View {
+    let k: KarteInhalt
+    var farbig = true
+    private static let rand: CGFloat = 8
+    var body: some View {
+        let form = Abrisskarte(loch: Self.rand + KleineKarte.abriss)
+        KleineKarte(k: k, farbig: farbig, eng: true).padding(.horizontal, 11).padding(.top, 14).padding(.bottom, Self.rand)
+            // Getönt zählt nur die Deckkraft: Auf vollem Papier wäre die Schrift weg, deshalb nur der Umriss
+            .background { if farbig { form.fill(.white).shadow(color: .black.opacity(0.3), radius: 5, y: 4) } else { form.stroke(.primary, lineWidth: 1.5) } }
+            .padding(.horizontal, 17).padding(.top, 18).padding(.bottom, 12)
+            .overlay(alignment: .top) { Capsule().fill(farbig ? rot : .primary).frame(height: 7).padding(.horizontal, 9).padding(.top, 14) }
+    }
+}
+private struct Abrisskarte: Shape {
+    /// Höhe der Löcher über dem unteren Rand
+    let loch: CGFloat
+    func path(in r: CGRect) -> Path {
+        var p = UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12).path(in: r)
+        for x in [r.minX, r.maxX] { p = p.subtracting(Path(ellipseIn: CGRect(x: x - 6, y: r.maxY - loch - 6, width: 12, height: 12))) }
+        return p
     }
 }
 
@@ -270,8 +297,18 @@ struct HomeWidget: View {
         case .weg(let w) where art == .zug: ZugWidget(w: w, stand: e.stand, s: s, ort: s.farbig ? w.stelle.flatMap { Gruppe.ortsbild(an: $0, nacht: s.dunkel, ordner) } : nil)
         case .weg(let w): WegWidget(w: w, stand: e.stand, s: s)
         case .tafel(let t): TafelWidget(t: t, stand: e.stand, s: s)
+        case .karte(let k) where art == .druck: DruckWidget(k: k, farbig: s.farbig)
         case .karte(let k): KleineKarte(k: k, farbig: s.farbig).padding(.horizontal, 15).padding(.top, 14).padding(.bottom, 13)
-        case .leer(let l): LeerWidget(l: l, stand: e.stand, s: s)
+        case .leer(let l): LeerWidget(l: l, stand: e.stand, s: Aussehen(dunkel: s.dunkel || art == .druck, farbig: s.farbig, mittel: s.mittel))
+        }
+    }
+    /// Getönt nimmt iOS den Hintergrund weg
+    var grund: Color {
+        if art == .druck { return Color(0x0B0B0C) }
+        switch e.inhalt {
+        case .tafel: return Color(0x0B0B0C)
+        case .karte: return .white // Papier bleibt weiß
+        default: return s.grund
         }
     }
 }

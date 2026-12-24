@@ -5,7 +5,7 @@ import WidgetKit
 
 /// Die Erweiterung der App. Weitere Widgets kommen einfach mit in dieses Bündel.
 @main struct BahnNaviWidgets: WidgetBundle {
-    var body: some Widget { ZugKachel(); TafelKachel(); WegKachel(); KartenKachel(); LiveFahrt() }
+    var body: some Widget { ZugKachel(); TafelKachel(); WegKachel(); KartenKachel(); DruckKachel(); LiveFahrt() }
 }
 
 // MARK: Widgets
@@ -19,7 +19,10 @@ struct WegKachel: Widget {
     var body: some WidgetConfiguration { kachel(.weg, "Dein Weg", "Wann du da bist, mit allen Umstiegen.") }
 }
 struct KartenKachel: Widget {
-    var body: some WidgetConfiguration { kachel(.karte, "Letzte Fahrkarte", "Die Karte, die du zuletzt gesammelt hast.", [.systemSmall]) }
+    var body: some WidgetConfiguration { kachel(.karte, "Letzte Fahrkarte", "Die Karte, die du zuletzt gesammelt hast, randvoll auf weißem Papier.", [.systemSmall]) }
+}
+struct DruckKachel: Widget {
+    var body: some WidgetConfiguration { kachel(.druck, "Frisch gedruckt", "Deine letzte Karte, wie sie gerade aus dem roten Schlitz kommt.", [.systemSmall]) }
 }
 @MainActor private func kachel(_ art: Widgetart, _ name: String, _ text: String, _ groessen: [WidgetFamily] = [.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular]) -> some WidgetConfiguration {
     StaticConfiguration(kind: art.rawValue, provider: Planer(art: art)) { Kachel(e: $0, art: art) }
@@ -31,18 +34,11 @@ private struct Kachel: View {
     @Environment(\.colorScheme) private var schema
     @Environment(\.widgetRenderingMode) private var malen
     var body: some View {
-        let s = Aussehen(dunkel: schema == .dark, farbig: malen == .fullColor, mittel: groesse == .systemMedium)
+        let home = HomeWidget(e: e, art: art, s: Aussehen(dunkel: schema == .dark, farbig: malen == .fullColor, mittel: groesse == .systemMedium))
         switch groesse {
         case .accessoryCircular: RundWidget(e: e, art: art).frame(maxWidth: .infinity, maxHeight: .infinity).background { AccessoryWidgetBackground().clipShape(.circle) }.containerBackground(.clear, for: .widget)
         case .accessoryRectangular: EckWidget(e: e, art: art).containerBackground(.clear, for: .widget)
-        default: HomeWidget(e: e, art: art, s: s).containerBackground(grund(s), for: .widget).widgetURL(link)
-        }
-    }
-    private func grund(_ s: Aussehen) -> Color {
-        switch e.inhalt {
-        case .tafel: Color(0x0B0B0C)
-        case .karte: .white // Papier bleibt weiß
-        default: s.grund
+        default: home.containerBackground(home.grund, for: .widget).widgetURL(link)
         }
     }
     private var link: URL? { if case .karte(let k) = e.inhalt { k.link } else { nil } }
@@ -53,7 +49,7 @@ private struct Planer: TimelineProvider {
     func getSnapshot(in context: Context, completion: @escaping (Eintrag) -> Void) { Task { @MainActor in completion(await Zeitplan.machen(art, ort: nil).eintraege[0]) } }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Eintrag>) -> Void) {
         Task { @MainActor in
-            let p = await Zeitplan.machen(art, ort: art == .karte ? nil : await Ortung.eine.ort())
+            let p = await Zeitplan.machen(art, ort: art.istKarte ? nil : await Ortung.eine.ort())
             completion(Timeline(entries: p.eintraege, policy: .after(p.wieder)))
         }
     }

@@ -27,7 +27,11 @@ struct KarteInhalt: Decodable {
     /// Ein Tipp öffnet genau diese Karte in der Sammlung
     var link: URL? { var u = URLComponents(string: "bahnnavi://sammlung"); u?.queryItems = [URLQueryItem(name: "karte", value: id)]; return u?.url }
 }
-enum Widgetart: String { case zug, tafel, weg, karte }
+enum Widgetart: String {
+    case zug, tafel, weg, karte, druck
+    /// Zeigt die letzte Fahrkarte, fragt also weder Fahrplan noch Standort
+    var istKarte: Bool { self == .karte || self == .druck }
+}
 /// Warum nichts zu sehen ist
 enum Leer: String { case app, strecke, hier, bahnhof, netz, ende, sammlung }
 struct Eintrag: TimelineEntry {
@@ -64,7 +68,7 @@ private struct Wahl: Decodable { let karte: Karte?; let von, nach: Ort?; let pla
     static func machen(_ art: Widgetart, ort: Punkt?, _ ordner: URL? = Gruppe.ordner, _ t: Double = jetzt) async -> (eintraege: [Eintrag], wieder: Date) {
         func leer(_ l: Leer, _ min: Double = 60) -> (eintraege: [Eintrag], wieder: Date) { ([Eintrag(date: datum(t), inhalt: .leer(l))], datum(t + min * 60_000)) }
         guard let g: Geteilt = Gruppe.lesen("app.json", ordner) else { return leer(.app) }
-        if art == .karte { // ändert sich nur, wenn die App etwas sammelt oder löscht, und die stößt das Widget selbst an
+        if art.istKarte { // ändert sich nur, wenn die App etwas sammelt oder löscht, und die stößt das Widget selbst an
             guard let k = g.sammlung.last, let x: KarteInhalt = try? Kern.ruf("kleineKarte", Kern.json(k)) else { return leer(.sammlung, 1440) }
             return ([Eintrag(date: datum(t), inhalt: .karte(x))], datum(t + 86_400_000))
         }
