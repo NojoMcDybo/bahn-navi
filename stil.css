@@ -10,6 +10,7 @@ input[type=search] { width: 100%; min-height: 48px; border: 0; border-radius: 24
 .treffer button { width: 100%; min-height: 52px; padding: 8px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; } .treffer li + li { border-top: .5px solid var(--linie); } .treffer small { color: var(--leise); font-size: 13px; text-align: right; }
 #meldung { padding: 0 4px; font-size: 15px; text-align: center; } .chance b, .warn { color: var(--rottext); }
 
+#lage { padding: 14px 20px; } #lage b { font-size: 17px; line-height: 22px; font-weight: 600; } #lage p { margin-top: 2px; font-size: 15px; color: var(--leise); }
 #tipp { padding: 18px 20px 20px; --rottext: #ff6961; } #tipp p { margin-top: 6px; } #tipp .gross { font-size: 24px; line-height: 29px; font-weight: 700; margin: 0; } #tipp .haupt { margin-top: 16px; min-height: 50px; } #tipp .chance { margin-top: 14px; padding-top: 12px; border-top: .5px solid #48484a; }
 
 /* Halte wie der Weg auf der Fahrkarte: schwarze Linie mit Ringen */
